@@ -1,3 +1,4 @@
+
 'use strict';
 
 // n×n turn-taking on ONE board.
@@ -17,29 +18,21 @@ let turn ='';
 let contador=0;
 
 class Entity {
-  constructor(board, emoji, row, col) {
+  constructor(board, emoji) {
     this.board = board;
-    this.emoji = emoji;
-    this.row = this._fromRow = row;
-    this.col = this._fromCol = col;
-    this._moved = 0;
+    this.display = emoji;
   }
-
-  // `this` is the entity, so the drawing can ask what the entity knows.
-  display() {
-    const x = (this.col + 0.5) * Quadrille.cellLength;
-    const y = (this.row + 0.5) * Quadrille.cellLength;
-    
-    textAlign(CENTER, CENTER);
-    textSize(Quadrille.cellLength * this._textScale());  // the base glyph size
-    text(this.emoji, x, y);
+}
+class Enemy extends Entity {
+  constructor(board, emoji, row,col) {
+    super(board, emoji);
+    this.row=row;
+    this.col=col;
   }
-  _textScale() {
-    return Quadrille.textZoom * 0.65;
-  }
+}
+ 
 
-
- }
+ 
 
 function setup() {
   createCanvas(BOARD_W, BOARD_H + 40);
@@ -52,16 +45,27 @@ function newRound() {
 
   Quadrille.cellLength = 32;    // scale the cells to fit the canvas
   game = createQuadrille(ancho, largo);
+
+  // Muros horizontales (recorren el ancho: 0 a 14)
   for (let i = 0; i < ancho; i++) {
-  const muro = new Entity(game, '🧱', -1, 0);
-  game.fill(1, i, muro);
+    const muro1 =new Entity(game, '🧱');
+    game.fill(0, i, muro1);
+    game.fill(12, i, muro1);
   }
+   // Muro vertical (recorre el largo: 0 a 12)
+  for (let j = 0; j < largo; j++) {
+    const muro2= new Entity(game, '🧱')
+    game.fill(j, 0,muro2);
+    game.fill(j, 14,muro2);
+  }
+ 
 }
 
 function draw() {
   background('#faf7f0');
   drawQuadrille(game, { outline: '#cbbf9e', outlineWeight: 2 });
-  
+  const fire= new Entity(game, '🔥')
+  game.fill(5, 5,fire);
   status();
 }
 
