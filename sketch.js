@@ -41,14 +41,6 @@ class Entity {
 
  }
 
-
-
-
-
-
-
-
-
 function setup() {
   createCanvas(BOARD_W, BOARD_H + 40);
   textAlign(CENTER, CENTER);
@@ -61,7 +53,7 @@ function newRound() {
   Quadrille.cellLength = 32;    // scale the cells to fit the canvas
   game = createQuadrille(ancho, largo);
   for (let i = 0; i < ancho; i++) {
-  const muro = new Entity(game, '🧱', 1, i);
+  const muro = new Entity(game, '🧱', -1, 0);
   game.fill(1, i, muro);
   }
 }
