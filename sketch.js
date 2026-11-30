@@ -6,18 +6,51 @@
 // is the only record of who put it there — a record nothing in this sketch
 // reads yet. Reading it is a mechanic, and it gets a chapter of its own.
 
-const BOARD = 420;                     // board side, in pixels
-const Dos = '2',Cuatro ='4';
+const BOARD_W = 480;
+const BOARD_H = 416;// board side, in pixels
 // two players, two marks
 
 let game;                              // the one and only board
-let ancho = 13;  //ancho del tablero  
-let largo = 15;//largo del tablero
+let ancho = 15;  //ancho del tablero  
+let largo = 13;//largo del tablero
 let turn ='';
 let contador=0;
 
+class Entity {
+  constructor(board, emoji, row, col) {
+    this.board = board;
+    this.emoji = emoji;
+    this.row = this._fromRow = row;
+    this.col = this._fromCol = col;
+    this._moved = 0;
+  }
+
+  // `this` is the entity, so the drawing can ask what the entity knows.
+  display() {
+    const x = (this.col + 0.5) * Quadrille.cellLength;
+    const y = (this.row + 0.5) * Quadrille.cellLength;
+    
+    textAlign(CENTER, CENTER);
+    textSize(Quadrille.cellLength * this._textScale());  // the base glyph size
+    text(this.emoji, x, y);
+  }
+  _textScale() {
+    return Quadrille.textZoom * 0.65;
+  }
+
+
+ }
+
+
+
+
+
+
+
+
+
 function setup() {
-  createCanvas(BOARD, BOARD + 40);
+  createCanvas(BOARD_W, BOARD_H + 40);
   textAlign(CENTER, CENTER);
   newRound();
 }
@@ -25,13 +58,18 @@ function setup() {
 // A fresh board at a fresh size. Nothing else has to change with it.
 function newRound() {
 
-  Quadrille.cellLength = BOARD / ancho;    // scale the cells to fit the canvas
+  Quadrille.cellLength = 32;    // scale the cells to fit the canvas
   game = createQuadrille(ancho, largo);
+  for (let i = 0; i < ancho; i++) {
+  const muro = new Entity(game, '🧱', 1, i);
+  game.fill(1, i, muro);
+  }
 }
 
 function draw() {
   background('#faf7f0');
   drawQuadrille(game, { outline: '#cbbf9e', outlineWeight: 2 });
+  
   status();
 }
 
@@ -41,16 +79,7 @@ function status() {
   noStroke();
   fill('#6b705c');
   textSize(14);
-  if (game.order % 3 === 0){
-   turn ='player 1 (X)';
-  }
-  else if((game.order-1) % 3 === 0) {
-   turn ='player 2 (O)';
-    
-  }
-  else {
-    turn ='player 3 (Y)';
-  } 
+  text(turn, width / 2, BOARD_H + 20);
   
   
     
