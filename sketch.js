@@ -27,9 +27,25 @@ class Enemy extends Entity {
   constructor(board, emoji, row,col) {
     super(board, emoji);
     this.row=row;
-    this.col=col;
+    this.col=col;}
+     move(row, col) {
+    if (!this.board.isValid(row, col) || !this.board.isEmpty(row, col)) {
+      return false;
+    }
+    this.board.fill(row, col, this);
+    this.board.clear(this.row, this.col);
+    this._place(row, col);
+    return true;
   }
-}
+  _place(row, col) {
+    this._fromRow = this.row;
+    this._fromCol = this.col;
+    this.row = row;
+    this.col = col;
+    this._moved = frameCount;
+  }
+  }
+
  
 
  
@@ -60,12 +76,20 @@ function newRound() {
   }
  
 }
-
+function genCoordenadas(){
+   let fila, col;
+  
+    fila = int(random(1,15));
+    col = int(random(1, 13));
+    return [fila, col];
+  
+}
 function draw() {
   background('#faf7f0');
   drawQuadrille(game, { outline: '#cbbf9e', outlineWeight: 2 });
-  const fire= new Entity(game, '🔥')
-  game.fill(5, 5,fire);
+  let arow,acol=genCoordenadas()
+  const globe= new Enemy(game, '👾',arow,acol)
+  game.fill(arow, acol,globe);
   status();
 }
 
