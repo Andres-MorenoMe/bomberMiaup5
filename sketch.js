@@ -1,4 +1,3 @@
-
 'use strict';
 
 // n×n turn-taking on ONE board.
@@ -12,8 +11,9 @@ const BOARD_H = 416;// board side, in pixels
 // two players, two marks
 
 let game;                              // the one and only board
-let ancho = 15;  //ancho del tablero  
-let largo = 13;//largo del tablero
+let globo;
+const FILAS = 13;     // filas del tablero (alto)
+const COLUMNAS = 15;  // columnas del tablero (ancho)
 let turn ='';
 let contador=0;
 
@@ -28,14 +28,14 @@ class Enemy extends Entity {
     super(board, emoji);
     this.row=row;
     this.col=col;}
-     move(row, col) {
-    if (!this.board.isValid(row, col) || !this.board.isEmpty(row, col)) {
-      return false;
-    }
-    this.board.fill(row, col, this);
-    this.board.clear(this.row, this.col);
-    this._place(row, col);
-    return true;
+  
+     move() {
+       const[row,col]=genDireccion(this.row, this.col);
+      if (!this.board.isValid(row, col) || !this.board.isEmpty(row, col))          {return false;}
+      this.board.fill(row, col, this);
+      this.board.clear(this.row, this.col);
+      this._place(row, col);
+      return true;
   }
   _place(row, col) {
     this._fromRow = this.row;
@@ -60,36 +60,52 @@ function setup() {
 function newRound() {
 
   Quadrille.cellLength = 32;    // scale the cells to fit the canvas
-  game = createQuadrille(ancho, largo);
+  game = createQuadrille(COLUMNAS, FILAS);
 
-  // Muros horizontales (recorren el ancho: 0 a 14)
-  for (let i = 0; i < ancho; i++) {
+  // Muros horizontales (recorren las columnas: 0 a 14)
+  for (let i = 0; i < COLUMNAS; i++) {
     const muro1 =new Entity(game, '🧱');
     game.fill(0, i, muro1);
-    game.fill(12, i, muro1);
+    game.fill(FILAS-1, i, muro1);
   }
-   // Muro vertical (recorre el largo: 0 a 12)
-  for (let j = 0; j < largo; j++) {
+   // Muro vertical (recorre las filas: 0 a 12)
+  for (let j = 0; j < FILAS; j++) {
     const muro2= new Entity(game, '🧱')
     game.fill(j, 0,muro2);
-    game.fill(j, 14,muro2);
+    game.fill(j, COLUMNAS-1,muro2);
   }
- 
+ let [afila, acol]=genCoordenadas()
+  globo= new Enemy(game, '👾',afila,acol)
+  game.fill(afila, acol,globo);
 }
 function genCoordenadas(){
    let fila, col;
-  
-    fila = int(random(1,15));
-    col = int(random(1, 13));
-    return [fila, col];
-  
+    while(true){
+      fila = int(random(1,FILAS-1));//coordenadas del interior 1-11
+      col = int(random(1, COLUMNAS-1));// 1-13
+      if(game.isEmpty(fila, col))
+      return [fila, col];
+      }
+}
+function genDireccion(fila,col){
+  while(true){
+    const posibles = [
+    [fila - 1, col], // arriba
+    [fila + 1, col], // abajo
+    [fila, col - 1], // izquierda
+    [fila, col + 1]  // derecha
+    ];
+    let iCombinacion=int(random(0,4));//genera el indice rand de 1 a 4
+    const[fila2, col2]=posibles[iCombinacion];
+    if(game.isEmpty(fila2, col2)){
+     return[fila2, col2];
+    }
+  }
 }
 function draw() {
   background('#faf7f0');
   drawQuadrille(game, { outline: '#cbbf9e', outlineWeight: 2 });
-  let arow,acol=genCoordenadas()
-  const globe= new Enemy(game, '👾',arow,acol)
-  game.fill(arow, acol,globe);
+  
   status();
 }
 
