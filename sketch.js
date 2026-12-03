@@ -87,23 +87,31 @@ function genCoordenadas(){
       return [fila, col];
       }
 }
-function genDireccion(fila,col){
-  while(true){
-    const posibles = [
+function genDireccion(fila, col) {
+  const posibles = [
     [fila - 1, col], // arriba
     [fila + 1, col], // abajo
     [fila, col - 1], // izquierda
     [fila, col + 1]  // derecha
-    ];
-    let iCombinacion=int(random(0,4));//genera el indice rand de 1 a 4
-    const[fila2, col2]=posibles[iCombinacion];
-    if(game.isEmpty(fila2, col2)){
-     return[fila2, col2];
+  ];
+
+  let intentos = 0;
+  while (intentos < 20) {
+    let iCombinacion = int(random(0, 4));
+    const [fila2, col2] = posibles[iCombinacion];
+    if (game.isEmpty(fila2, col2)) {
+      return [fila2, col2];
     }
+    intentos++;
   }
+  return [fila, col]; // Si está encerrado, se queda en su misma celda
 }
 function draw() {
   background('#faf7f0');
+  if (frameCount % 30 === 0) {
+    globo.move();
+  }
+  
   drawQuadrille(game, { outline: '#cbbf9e', outlineWeight: 2 });
   
   status();
