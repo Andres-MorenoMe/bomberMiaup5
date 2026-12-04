@@ -15,8 +15,9 @@ const HUD_H = 40;//Head Up Display
 // two players, two marks
 
 let game;                              // the one and only board
-let jugador;
+let gato
 let globo;
+let papa;
 let turn ='';
 let contador=0;
 
@@ -26,6 +27,14 @@ class Entity {
     this.display = emoji;
   }
 }
+class Bomba extends Entity{
+   constructor(board, emoji, row,col) {
+    super(board, emoji);
+    this.row=row;
+    this.col=col;
+   }
+  
+}
 class Personaje extends Entity {
   constructor(board, emoji, row,col) {
     super(board, emoji);
@@ -33,7 +42,7 @@ class Personaje extends Entity {
     this.col=col;
     this.dirFila = 0;
     this.dirCol = 0;
-    this.vida=0;//todavia no la implemento
+    this.vida=1;//todavia no la implemento
     }
   
      move() {
@@ -115,6 +124,11 @@ const destino = this.board.read(row, col);
     this._place(row, col);
     return true;
      }
+   locate(){
+    let row = this.row;
+    let col = this.col;
+    return[row,col];
+  }
 }
 
  
@@ -146,8 +160,8 @@ function newRound() {
     game.fill(j, COLUMNAS-1,muro2);
   }
   let [jfila, jcol] = genCoordenadas();
-jugador = new Jugador(game, '🐱', 1, 1);
-game.fill(1, 1, jugador);
+gato = new Jugador(game, '🐱', 1, 1);
+game.fill(1, 1, gato);
 
  let [afila, acol]=genCoordenadas()
   globo= new Personaje(game, '👾',afila,acol)
@@ -199,8 +213,8 @@ function status() {
   noStroke();
   fill('#6b705c');
   textSize(14);
-  const textoEstado = jugador && jugador.vida > 0
-    ? `Vidas: ${'❤️'.repeat(jugador.vida)}`
+  const textoEstado = gato && gato.vida > 0
+    ? `Vidas: ${'❤️'.repeat(gato.vida)}`
     : turn;
   text(textoEstado, width /2, HUD_H / 2);
   pop();
@@ -214,8 +228,12 @@ function mousePressed() {
 
 function keyPressed() {
   let direccion;
-
-  if (keyCode === UP_ARROW || key === 'ArrowUp' || key === 'w' || key === 'W') {
+  if (key === ' ') {
+    let[row,col]=gato.locate()
+    papa= new Bomba(game, '💣', row,col)
+    game.fill(row+1, col,papa);
+  }
+  else if (keyCode === UP_ARROW || key === 'ArrowUp' || key === 'w' || key === 'W') {
     direccion = [-1, 0];
   } else if (keyCode === DOWN_ARROW || key === 'ArrowDown' || key === 's' || key === 'S') {
     direccion = [1, 0];
@@ -225,9 +243,9 @@ function keyPressed() {
     direccion = [0, 1];
   }
 
-  if (direccion && jugador) {
+  if (direccion && gato) {
   const [dirFila, dirCol] = direccion;
-  jugador.move(dirFila, dirCol);
+  gato.move(dirFila, dirCol);
   return false;
 }
 }
