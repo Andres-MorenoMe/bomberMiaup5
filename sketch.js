@@ -6,7 +6,7 @@
 // is the only record of who put it there — a record nothing in this sketch
 // reads yet. Reading it is a mechanic, and it gets a chapter of its own.
 const n=1.3;
-const FILAS = 12;     // filas del tablero (alto)
+const FILAS = 11;     // filas del tablero (alto)
 const COLUMNAS = 16;  // columnas del tablero (ancho)
 const celda =32;
 const BOARD_W = celda*COLUMNAS*n;
@@ -36,18 +36,35 @@ class Personaje extends Entity {
     }
   
      move() {
+    let row = this.row + this.dirFila;
+    let col = this.col + this.dirCol;
 
-      let row = this.row + this.dirFila 
-      let col = this.col + this.dirCol
-      if(!this.board.isEmpty(row, col)||this.dirFila ==0&&this.dirCol ==0){
-         [row, col, this.dirFila, this.dirCol] = genDireccion(this.row, this.col);
-      }
-         if ( !this.board.isEmpty(row,col))             {return false;}
-      
-      this.board.fill(row, col, this);
-      this.board.clear(this.row, this.col);
-      this._place(row, col);
-      return true;
+    // Si la celda al frente es el Jugador, lo ataca antes de cambiar de rumbo
+    let destino = this.board.read(row, col);
+    if (destino instanceof Jugador) {
+      destino.recibirDanio();
+      return false;
+    }
+
+    if (!this.board.isEmpty(row, col) || (this.dirFila == 0 && this.dirCol == 0)) {
+      [row, col, this.dirFila, this.dirCol] = genDireccion(this.row, this.col);
+    }
+
+    // Verifica de nuevo por si al girar apuntó directo al jugador
+    destino = this.board.read(row, col);
+    if (destino instanceof Jugador) {
+      destino.recibirDanio();
+      return false;
+    }
+
+    if (!this.board.isEmpty(row, col)) {
+      return false;
+    }
+
+    this.board.fill(row, col, this);
+    this.board.clear(this.row, this.col);
+    this._place(row, col);
+    return true;
   }
   _place(row, col) {
     this._fromRow = this.row;
@@ -181,16 +198,15 @@ function status() {
   noStroke();
   fill('#6b705c');
   textSize(14);
-  text(turn, width / 2, BOARD_H + 20);
-  
-  
-    
+  const textoEstado = jugador && jugador.vida > 0
+    ? `Vidas: ${'❤️'.repeat(jugador.vida)}`
+    : turn;
+  text(textoEstado, width / 2, BOARD_H + 20);
   pop();
-
 }
 
 function mousePressed() {
-  
+   
 }
 
 
