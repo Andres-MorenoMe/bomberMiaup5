@@ -15,6 +15,7 @@ const HUD_H = 40;//Head Up Display
 // two players, two marks
 
 let game;                              // the one and only board
+let capaBombas;
 let gato
 let globo;
 let papa;
@@ -56,7 +57,7 @@ class Personaje extends Entity {
       return false;
     }
 
-    if (!this.board.isEmpty(row, col) || (this.dirFila == 0 && this.dirCol == 0)) {
+    if (!esCeldaLibre(row, col) || (this.dirFila == 0 && this.dirCol == 0)) {
       [row, col, this.dirFila, this.dirCol] = genDireccion(this.row, this.col);
     }
 
@@ -67,7 +68,7 @@ class Personaje extends Entity {
       return false;
     }
 
-    if (!this.board.isEmpty(row, col)) {
+    if (!esCeldaLibre(row, col)) {
       return false;
     }
 
@@ -86,7 +87,7 @@ class Personaje extends Entity {
 }
 class Jugador extends Personaje {
   constructor(board, emoji, row,col) {
-    super(board, emoji, row, col);
+    super(board, crearEmojiReducido(emoji, 0.55), row, col);
     this.vida = 3;
     }
      recibirDanio() {
@@ -115,7 +116,7 @@ const destino = this.board.read(row, col);
       return false;
     }
 
-    if (!this.board.isEmpty(row, col)) {
+    if (!esCeldaLibre(row, col)) {
       return false;
     }
 
@@ -145,6 +146,7 @@ function setup() {
 function newRound() {
 
   Quadrille.cellLength = (BOARD_W/COLUMNAS);    // scale the cells to fit the canvas
+  capaBombas = createQuadrille(COLUMNAS, FILAS);
   game = createQuadrille(COLUMNAS, FILAS);
 
   // Muros horizontales (recorren las columnas: 0 a 14)
@@ -172,7 +174,7 @@ function genCoordenadas(){
     while(true){
       fila = int(random(1,FILAS-1));//coordenadas del interior 1-11
       col = int(random(1, COLUMNAS-1));// 1-13
-      if(game.isEmpty(fila, col))
+      if(esCeldaLibre(fila, col))
       return [fila, col];
       }
 }
@@ -189,12 +191,25 @@ function genDireccion(fila, col) {
   while (intentos < 20) {
     let iCombinacion = int(random(0, 4));
     const [fila2, col2,dirFila,dirCol] = posibles[iCombinacion];
-    if (game.isEmpty(fila2, col2)) {
+    if (esCeldaLibre(fila2, col2)) {
       return [fila2, col2,dirFila,dirCol];
     }
     intentos++;
   }
   return [fila, col,0,0]; // Si está encerrado, se queda en su misma celda la direccion se queda en 0
+}
+function crearEmojiReducido(emoji, escala = 0.55) {
+  const tam = ceil(Quadrille.cellLength);
+  const pg = createGraphics(tam, tam);
+  pg.textAlign(CENTER, CENTER);
+  pg.textSize(tam * escala);
+  pg.text(emoji, tam / 2, tam / 2);
+  const img = pg.get();
+  pg.remove();
+  return img;
+}
+function esCeldaLibre(row, col) {
+  return game.isEmpty(row, col) && capaBombas.isEmpty(row, col);
 }
 function draw() {
   background('#faf7f0');
@@ -202,7 +217,8 @@ function draw() {
     globo.move();
   }
   
-  drawQuadrille(game, { y: HUD_H, outline: '#cbbf9e', outlineWeight: 2 });
+  drawQuadrille(capaBombas, { y: HUD_H, outline: '#cbbf9e', outlineWeight: 2 });
+  drawQuadrille(game, { y: HUD_H, outline: 'rgba(0, 0, 0, 0)', outlineWeight: 0 });
   
   status();
 }
@@ -229,9 +245,12 @@ function mousePressed() {
 function keyPressed() {
   let direccion;
   if (key === ' ') {
-    let[row,col]=gato.locate()
-    papa= new Bomba(game, '💣', row,col)
-    game.fill(row+1, col,papa);
+    const [row, col] = gato.locate();
+    if (capaBombas.isEmpty(row, col)) {
+      papa = new Bomba(capaBombas, '💣', row, col);
+      capaBombas.fill(row, col, papa);
+      }
+      return false;
   }
   else if (keyCode === UP_ARROW || key === 'ArrowUp' || key === 'w' || key === 'W') {
     direccion = [-1, 0];
