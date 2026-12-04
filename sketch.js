@@ -11,6 +11,7 @@ const BOARD_H = 416;// board side, in pixels
 // two players, two marks
 
 let game;                              // the one and only board
+let jugador;
 let globo;
 const FILAS = 13;     // filas del tablero (alto)
 const COLUMNAS = 15;  // columnas del tablero (ancho)
@@ -23,13 +24,15 @@ class Entity {
     this.display = emoji;
   }
 }
-class Enemy extends Entity {
+class Personaje extends Entity {
   constructor(board, emoji, row,col) {
     super(board, emoji);
     this.row=row;
     this.col=col;
     this.dirFila = 0;
-    this.dirCol = 0;}
+    this.dirCol = 0;
+    this.vida=0;//todavia no la implemento
+    }
   
      move() {
 
@@ -38,7 +41,7 @@ class Enemy extends Entity {
       if(!this.board.isEmpty(row, col)||this.dirFila ==0&&this.dirCol ==0){
          [row, col, this.dirFila, this.dirCol] = genDireccion(this.row, this.col);
       }
-         if (!this.board.isValid(row, col) || !this.board.isEmpty(row,col))             {return false;}
+         if ( !this.board.isEmpty(row,col))             {return false;}
       
       this.board.fill(row, col, this);
       this.board.clear(this.row, this.col);
@@ -52,7 +55,28 @@ class Enemy extends Entity {
     this.col = col;
     this._moved = frameCount;
   }
-  }
+}
+class Jugador extends Personaje {
+  constructor(board, emoji, row,col) {
+    super(board, emoji, row, col);
+    this.vida = 3;
+    }
+     move(dirFila, dirCol) {
+
+      const row = this.row + dirFila; 
+      const col = this.col + dirCol;
+
+        // Si hay un muro u otro personaje, no se mueve
+      if (!this.board.isEmpty(row, col)) {
+        return false;
+      }
+  
+      this.board.fill(row, col, this);
+      this.board.clear(this.row, this.col);
+      this._place(row, col);
+      return true;
+     }
+}
 
  
 
@@ -82,8 +106,12 @@ function newRound() {
     game.fill(j, 0,muro2);
     game.fill(j, COLUMNAS-1,muro2);
   }
+  let [jfila, jcol] = genCoordenadas(); // O usa [1, 1] para esquina fija
+jugador = new Jugador(game, '🐱', jfila, jcol);
+game.fill(jfila, jcol, jugador);
+
  let [afila, acol]=genCoordenadas()
-  globo= new Enemy(game, '👾',afila,acol)
+  globo= new Personaje(game, '👾',afila,acol)
   game.fill(afila, acol,globo);
 }
 function genCoordenadas(){
@@ -113,9 +141,7 @@ function genDireccion(fila, col) {
     }
     intentos++;
   }
-  let dirFila=0;
-  let dirCol=0;
-  return [fila, col,dirFila,dirCol]; // Si está encerrado, se queda en su misma celda
+  return [fila, col,0,0]; // Si está encerrado, se queda en su misma celda la direccion se queda en 0
 }
 function draw() {
   background('#faf7f0');
@@ -152,17 +178,18 @@ function keyPressed() {
   let direccion;
 
   if (keyCode === UP_ARROW || key === 'ArrowUp' || key === 'w' || key === 'W') {
-    direccion = "UP";
+    direccion = [-1, 0];
   } else if (keyCode === DOWN_ARROW || key === 'ArrowDown' || key === 's' || key === 'S') {
-    direccion = "DOWN";
+    direccion = [1, 0];
   } else if (keyCode === LEFT_ARROW || key === 'ArrowLeft' || key === 'a' || key === 'A') {
-    direccion = "LEFT";
+    direccion = [0, -1];
   } else if (keyCode === RIGHT_ARROW || key === 'ArrowRight' || key === 'd' || key === 'D') {
-    direccion = "RIGHT";
+    direccion = [0, 1];
   }
 
-  if (direccion) {
-    //mover(direccion);
-    return false;
-  }
+  if (direccion && jugador) {
+  const [dirFila, dirCol] = direccion;
+  jugador.move(dirFila, dirCol);
+  return false;
+}
 }
