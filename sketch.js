@@ -11,6 +11,7 @@ const COLUMNAS = 16;  // columnas del tablero (ancho)
 const celda =32;
 const BOARD_W = celda*COLUMNAS*n;
 const BOARD_H = celda*FILAS*n;// board side, in pixels
+const HUD_H = 40;//Head Up Display
 // two players, two marks
 
 let game;                              // the one and only board
@@ -134,13 +135,13 @@ function newRound() {
 
   // Muros horizontales (recorren las columnas: 0 a 14)
   for (let i = 0; i < COLUMNAS; i++) {
-    const muro1 =new Entity(game, '🧱');
+    const muro1 =new Entity(game, '⬜');
     game.fill(0, i, muro1);
     game.fill(FILAS-1, i, muro1);
   }
    // Muro vertical (recorre las filas: 0 a 12)
   for (let j = 0; j < FILAS; j++) {
-    const muro2= new Entity(game, '🧱')
+    const muro2= new Entity(game, '⬜')
     game.fill(j, 0,muro2);
     game.fill(j, COLUMNAS-1,muro2);
   }
@@ -187,7 +188,7 @@ function draw() {
     globo.move();
   }
   
-  drawQuadrille(game, { outline: '#cbbf9e', outlineWeight: 2 });
+  drawQuadrille(game, { y: HUD_H, outline: '#cbbf9e', outlineWeight: 2 });
   
   status();
 }
@@ -201,7 +202,7 @@ function status() {
   const textoEstado = jugador && jugador.vida > 0
     ? `Vidas: ${'❤️'.repeat(jugador.vida)}`
     : turn;
-  text(textoEstado, width / 2, BOARD_H + 20);
+  text(textoEstado, width /2, HUD_H / 2);
   pop();
 }
 
