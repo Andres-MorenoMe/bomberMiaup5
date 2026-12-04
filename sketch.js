@@ -27,11 +27,19 @@ class Enemy extends Entity {
   constructor(board, emoji, row,col) {
     super(board, emoji);
     this.row=row;
-    this.col=col;}
+    this.col=col;
+    this.dirFila = 0;
+    this.dirCol = 0;}
   
      move() {
-       const[row,col]=genDireccion(this.row, this.col);
-      if (!this.board.isValid(row, col) || !this.board.isEmpty(row, col))          {return false;}
+
+      let row = this.row + this.dirFila 
+      let col = this.col + this.dirCol
+      if(!this.board.isEmpty(row, col)||this.dirFila ==0&&this.dirCol ==0){
+         [row, col, this.dirFila, this.dirCol] = genDireccion(this.row, this.col);
+      }
+         if (!this.board.isValid(row, col) || !this.board.isEmpty(row,col))             {return false;}
+      
       this.board.fill(row, col, this);
       this.board.clear(this.row, this.col);
       this._place(row, col);
@@ -88,23 +96,26 @@ function genCoordenadas(){
       }
 }
 function genDireccion(fila, col) {
+  
   const posibles = [
-    [fila - 1, col], // arriba
-    [fila + 1, col], // abajo
-    [fila, col - 1], // izquierda
-    [fila, col + 1]  // derecha
-  ];
+  [fila - 1, col, -1, 0], // arriba
+  [fila + 1, col,  1, 0], // abajo
+  [fila, col - 1,  0, -1], // izquierda
+  [fila, col + 1,  0, 1]  // derecha
+];
 
   let intentos = 0;
   while (intentos < 20) {
     let iCombinacion = int(random(0, 4));
-    const [fila2, col2] = posibles[iCombinacion];
+    const [fila2, col2,dirFila,dirCol] = posibles[iCombinacion];
     if (game.isEmpty(fila2, col2)) {
-      return [fila2, col2];
+      return [fila2, col2,dirFila,dirCol];
     }
     intentos++;
   }
-  return [fila, col]; // Si está encerrado, se queda en su misma celda
+  let dirFila=0;
+  let dirCol=0;
+  return [fila, col,dirFila,dirCol]; // Si está encerrado, se queda en su misma celda
 }
 function draw() {
   background('#faf7f0');
