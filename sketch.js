@@ -5,16 +5,17 @@
 // Player 1 plays 'X', player 2 plays 'O'. One grid holds both, so a cell's value
 // is the only record of who put it there — a record nothing in this sketch
 // reads yet. Reading it is a mechanic, and it gets a chapter of its own.
-
-const BOARD_W = 480;
-const BOARD_H = 416;// board side, in pixels
+const n=1.3;
+const FILAS = 12;     // filas del tablero (alto)
+const COLUMNAS = 16;  // columnas del tablero (ancho)
+const celda =32;
+const BOARD_W = celda*COLUMNAS*n;
+const BOARD_H = celda*FILAS*n;// board side, in pixels
 // two players, two marks
 
 let game;                              // the one and only board
 let jugador;
 let globo;
-const FILAS = 13;     // filas del tablero (alto)
-const COLUMNAS = 15;  // columnas del tablero (ancho)
 let turn ='';
 let contador=0;
 
@@ -61,20 +62,40 @@ class Jugador extends Personaje {
     super(board, emoji, row, col);
     this.vida = 3;
     }
+     recibirDanio() {
+    this.vida--;
+    if (this.vida <= 0) {
+      turn = '💀 Game Over - Sin vidas';
+      noLoop(); // Detiene el juego
+      return;
+    }
+
+    // Reubica al jugador en una celda vacía segura tras perder una vida
+    this.board.clear(this.row, this.col);
+    const [nuevaFila, nuevaCol] = genCoordenadas();
+    this.board.fill(nuevaFila, nuevaCol, this);
+    this._place(nuevaFila, nuevaCol);
+  }
      move(dirFila, dirCol) {
 
       const row = this.row + dirFila; 
       const col = this.col + dirCol;
+const destino = this.board.read(row, col);
 
-        // Si hay un muro u otro personaje, no se mueve
-      if (!this.board.isEmpty(row, col)) {
-        return false;
-      }
-  
-      this.board.fill(row, col, this);
-      this.board.clear(this.row, this.col);
-      this._place(row, col);
-      return true;
+    // Si el jugador intenta caminar hacia donde está un enemigo
+    if (destino instanceof Personaje && !(destino instanceof Jugador)) {
+      this.recibirDanio();
+      return false;
+    }
+
+    if (!this.board.isEmpty(row, col)) {
+      return false;
+    }
+
+    this.board.fill(row, col, this);
+    this.board.clear(this.row, this.col);
+    this._place(row, col);
+    return true;
      }
 }
 
@@ -91,7 +112,7 @@ function setup() {
 // A fresh board at a fresh size. Nothing else has to change with it.
 function newRound() {
 
-  Quadrille.cellLength = 32;    // scale the cells to fit the canvas
+  Quadrille.cellLength = (BOARD_W/COLUMNAS);    // scale the cells to fit the canvas
   game = createQuadrille(COLUMNAS, FILAS);
 
   // Muros horizontales (recorren las columnas: 0 a 14)
@@ -106,9 +127,9 @@ function newRound() {
     game.fill(j, 0,muro2);
     game.fill(j, COLUMNAS-1,muro2);
   }
-  let [jfila, jcol] = genCoordenadas(); // O usa [1, 1] para esquina fija
-jugador = new Jugador(game, '🐱', jfila, jcol);
-game.fill(jfila, jcol, jugador);
+  let [jfila, jcol] = genCoordenadas();
+jugador = new Jugador(game, '🐱', 1, 1);
+game.fill(1, 1, jugador);
 
  let [afila, acol]=genCoordenadas()
   globo= new Personaje(game, '👾',afila,acol)
@@ -145,7 +166,7 @@ function genDireccion(fila, col) {
 }
 function draw() {
   background('#faf7f0');
-  if (frameCount % 30 === 0) {
+  if (frameCount % 10 === 0) {
     globo.move();
   }
   
