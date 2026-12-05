@@ -17,7 +17,7 @@ const HUD_H = 40;//Head Up Display
 let game;                              // the one and only board
 let capaBombas;
 let gato
-let globo;
+let globo; 
 let papa;
 let turn ='';
 let contador=0;
@@ -29,9 +29,10 @@ let contador=0;
 let bombas = []; //  variables que usan las bombas
 let explosiones = [];
 
-const TIEMPO_BOMBA = 180;
+const TIEMPO_BOMBA = 1200;// lo que demora la bomba en explotar en milisegundos
+const TIEMPO_CALAVERA = 2000; //el tiempo que se mantiene la calavera en pantalla en ms
+const TIEMPO_FUEGO = 250;//el tiempo que se mantiene el feugo en pantalla en ms
 const ALCANCE_BOMBA = 2;
-const TIEMPO_FUEGO = 18;
 const MAX_BOMBAS = 3;
 
 class Entity {
@@ -46,12 +47,12 @@ class Bomba extends Entity {
     super(board, emoji);
     this.row = row;
     this.col = col;
-    this.tiempo = frameCount;
+    this.tiempo = millis();
     this.explotada = false;
   }
 
   update() {
-    if (frameCount - this.tiempo >= TIEMPO_BOMBA) {
+    if (millis() - this.tiempo >= TIEMPO_BOMBA) {
       this.explotar();
     }
   }
@@ -84,7 +85,7 @@ class Bomba extends Entity {
     this.afectar(fila, col, afectados);
   }
 
-  explosiones.push({ celdas: celdasFuego, tiempo: frameCount });
+  explosiones.push({ celdas: celdasFuego, tiempo: millis() });
 
   let indice = bombas.indexOf(this);
   if (indice !== -1) {
@@ -122,33 +123,51 @@ class Personaje extends Entity {
     this._fromCol = this.col;
     this.row = row;
     this.col = col;
-    this._moved = frameCount;
+    this._moved = millis();
   }
 }
 
 class Jugador extends Personaje {
   constructor(board, emoji, row,col) {
-    super(board, crearEmojiReducido(emoji, 0.55), row, col);
+    const spriteNormal = crearEmojiReducido(emoji, 0.55);
+    super(board, spriteNormal, row, col);
+    this.spriteCalavera = crearEmojiReducido('💀', 0.55);
+    this.spriteNormal=spriteNormal
     this.vida = 3;
+    this.reapareciendo = false;
+    this.tiempoDanio = 0;
   }
+  reaparecer() {
+    if (!this.reapareciendo) return;
 
+    if (millis() - this.tiempoDanio >= TIEMPO_CALAVERA) {
+      // Reubica al jugador en una celda vacía segura tras perder una vida
+      this.board.clear(this.row, this.col);
+      const [nuevaFila, nuevaCol] = genCoordenadas();
+      this.board.fill(nuevaFila, nuevaCol, this);
+      this._place(nuevaFila, nuevaCol);
+      this.display = this.spriteNormal;
+      this.reapareciendo = false;
+    }
+  }
   recibirDanio() {
-    this.vida--;
+   if (this.reapareciendo || this.vida <= 0) return;
 
+    this.vida--;
+    this.display = this.spriteCalavera;
+    
     if (this.vida <= 0) {
       turn = '💀 Game Over - Sin vidas';
-      noLoop();
       return;
     }
 
-    // Reubica al jugador en una celda vacía segura tras perder una vida
-    this.board.clear(this.row, this.col);
-    const [nuevaFila, nuevaCol] = genCoordenadas();
-    this.board.fill(nuevaFila, nuevaCol, this);
-    this._place(nuevaFila, nuevaCol);
+    // Se queda en su celda actual 2 segundos antes de reaparecer
+    this.reapareciendo = true;
+    this.tiempoDanio = millis();
   }
 
   move(dirFila, dirCol) {
+    if (this.reapareciendo) return false;
     const row = this.row + dirFila;
     const col = this.col + dirCol;
     const destino = this.board.read(row, col);
@@ -187,7 +206,7 @@ class Enemigo extends Personaje {
 
     // Si la celda al frente es el Jugador, lo ataca antes de cambiar de rumbo
     let destino = this.board.read(row, col);
-    if (destino instanceof Jugador) {
+    if (destino instanceof Jugador && !destino.reapareciendo) {
       destino.recibirDanio();
       return false;
     }
@@ -198,7 +217,7 @@ class Enemigo extends Personaje {
 
     // Verifica de nuevo por si al girar apuntó directo al jugador
     destino = this.board.read(row, col);
-    if (destino instanceof Jugador) {
+    if (destino instanceof Jugador && !destino.reapareciendo) {
       destino.recibirDanio();
       return false;
     }
@@ -225,22 +244,21 @@ class Enemigo extends Personaje {
  
 
 function setup() {
-  createCanvas(BOARD_W, BOARD_H + 40);
+  createCanvas(BOARD_W, BOARD_H + HUD_H);
   textAlign(CENTER, CENTER);
+  frameRate(60);
   newRound();
 }
 
 // A fresh board at a fresh size. Nothing else has to change with it.
 function newRound() {
 
-  capaBombas = createQuadrille(COLUMNAS, FILAS);
-  game = createQuadrille(COLUMNAS, FILAS);
-  bombas = [];
-  explosiones = [];
-  
   Quadrille.cellLength = (BOARD_W/COLUMNAS);    // scale the cells to fit the canvas
   capaBombas = createQuadrille(COLUMNAS, FILAS);
   game = createQuadrille(COLUMNAS, FILAS);
+   bombas = [];
+  explosiones = [];
+  turn = '';
 
   // Muros horizontales (recorren las columnas: 0 a 14)
   for (let i = 0; i < COLUMNAS; i++) {
@@ -319,7 +337,7 @@ function dibujarExplosiones() {
   }
 
   explosiones = explosiones.filter(
-    explosion => frameCount - explosion.tiempo < TIEMPO_FUEGO
+    explosion => millis() - explosion.tiempo < TIEMPO_FUEGO
   );
 }
 function esCeldaLibre(row, col) {
@@ -328,12 +346,16 @@ function esCeldaLibre(row, col) {
 function draw() {
   background('#faf7f0');
 
-  if (globo.vida > 0 && frameCount % 10 === 0) {
-    globo.move();
-  }
-
-  for (let bomba of [...bombas]) {
-    bomba.update();
+  if (gato.vida > 0) {
+    gato.reaparecer();
+      
+    if (globo.vida > 0 && frameCount % 10 === 0) {
+      globo.move();
+    }
+  
+    for (let bomba of [...bombas]) {
+      bomba.update();
+    }
   }
 
   // Capa 1 (fondo): cuadrícula y bombas sin explotar
@@ -344,7 +366,12 @@ function draw() {
 
   // Capa 3 (frente): muros, gato y enemigo por encima del fuego
   drawQuadrille(game, { y: HUD_H, outline: 'rgba(0, 0, 0, 0)', outlineWeight: 0 });
+  
   status();
+  
+  if (gato.vida <= 0) {
+    noLoop();
+  }
 }
 
 // The board answers the question, so the status line just reads it off.
@@ -368,14 +395,14 @@ function mousePressed() {
 
 function keyPressed() {
   let direccion;
-  if (!gato || gato.vida <= 0) return;
+  if (!gato || gato.vida <= 0 || gato.reapareciendo) return;
   if (key === ' ') {
   if (bombas.length < MAX_BOMBAS) {
     const [row, col] = gato.locate();
     if (capaBombas.isEmpty(row, col)) {
-      const bomba = new Bomba(capaBombas, '💣', row, col);
-      capaBombas.fill(row, col, bomba);
-      bombas.push(bomba);
+      papa = new Bomba(capaBombas, '💣', row, col);
+      capaBombas.fill(row, col, papa);
+      bombas.push(papa);
     }
   }
   return false;
