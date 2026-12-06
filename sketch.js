@@ -6,6 +6,17 @@ const TAM_CELDA = Math.round(32 * n)
 const BOARD_W = TAM_CELDA*COLUMNAS;
 const BOARD_H = TAM_CELDA*FILAS;// board side, in pixels
 const HUD_H = 40;//Head Up Display
+const MENU_H = 580;
+
+let estadoPantalla = 'menu';
+let opcionMenu = 0;
+let mensajeMenu = '';
+
+const OPCIONES_MENU = [
+  'PLAY SOLO',
+  'PLAY DUPLA',
+  '1 VS 1'
+];
 const COLOR= '#489d51'
 let game;                              // the one and only board
 let capaBombas;
@@ -314,16 +325,16 @@ async function cargarImagen(ruta) {
 }
 async function setup() {
 
-  createCanvas(BOARD_W, BOARD_H + HUD_H);
+  createCanvas(BOARD_W, MENU_H);
   textAlign(CENTER, CENTER);
   
   [imgGato, imgBloque, imgLadrillo] = await Promise.all([
-  cargarImagen('./Jugador1Frontal.png'),
+  cargarImagen('./Jugador2Frontal.png'),
   cargarImagen('./bloque.png'),
     cargarImagen('./ladrillos3.png')
   ]);
   frameRate(60);
-  newRound();
+estadoPantalla = 'menu';
 }
 // A fresh board at a fresh size. Nothing else has to change with it.
 function newRound() {
@@ -520,9 +531,129 @@ function dibujarExplosiones() {
 function esCeldaLibre(row, col) {
   return game.isEmpty(row, col) && capaBombas.isEmpty(row, col);
 }
+function dibujarMenu() {
+
+  background('#050505');
+
+  const panelX = width * 0.055;
+  const panelY = 16;
+  const panelW = width * 0.89;
+  const panelH = height * 0.66;
+
+  push();
+
+  rectMode(CORNER);
+  fill('#b00018');
+  stroke('#e2bf55');
+  strokeWeight(7);
+  rect(panelX, panelY, panelW, panelH);
+
+  noFill();
+  stroke('#fff0b5');
+  strokeWeight(2);
+  rect(panelX + 8, panelY + 8, panelW - 16, panelH - 16);
+
+  textFont('monospace');
+  textStyle(BOLD);
+  textAlign(CENTER, CENTER);
+
+  const tamanoTitulo = Math.min(width * 0.125, 86);
+  const centroX = width / 2;
+
+  const yBomber = panelY + panelH * 0.34;
+  const yMiau = panelY + panelH * 0.70;
+
+  textSize(tamanoTitulo);
+
+  noStroke();
+  fill('#090909');
+  text('BOMBER', centroX + 6, yBomber + 8);
+
+  fill('#ffd34f');
+  stroke('#a66d08');
+  strokeWeight(3);
+  text('BOMBER', centroX, yBomber);
+
+  textSize(tamanoTitulo * 1.08);
+
+  noStroke();
+  fill('#090909');
+  text('MIAU', centroX + 6, yMiau + 8);
+
+  fill('#ffd34f');
+  stroke('#a66d08');
+  strokeWeight(3);
+  text('MIAU', centroX, yMiau);
+
+  pop();
+
+  // Opciones del menú
+  const yInicial = height * 0.77;
+  const separacion = height * 0.075;
+
+  textFont('monospace');
+  textStyle(BOLD);
+  textSize(25);
+  textAlign(CENTER, CENTER);
+
+  for (let i = 0; i < OPCIONES_MENU.length; i++) {
+
+    const y = yInicial + i * separacion;
+
+    if (i === opcionMenu) {
+
+      noStroke();
+      fill('#ffffff');
+
+      triangle(
+        width * 0.305, y - 12,
+        width * 0.305, y + 12,
+        width * 0.34, y
+      );
+
+      fill('#ffffff');
+
+    } else {
+      fill('#c9c9c9');
+    }
+
+    noStroke();
+    text(OPCIONES_MENU[i], width * 0.56, y);
+  }
+
+  textStyle(NORMAL);
+  textSize(12);
+
+  fill(mensajeMenu ? '#ffd34f' : '#777777');
+
+  const textoInferior =
+    mensajeMenu || 'USA ↑ / ↓ Y ENTER PARA SELECCIONAR';
+
+  text(textoInferior, width / 2, height - 12);
+}
+
+function activarOpcionMenu() {
+  if (opcionMenu === 0) {
+    mensajeMenu = '';
+    estadoPantalla = 'juego';
+
+    resizeCanvas(BOARD_W, BOARD_H + HUD_H, true);
+
+    newRound();
+    loop();
+    return;
+  }
+
+  mensajeMenu = 'MODO EN DESARROLLO';
+}
 function draw() {
+
+  if (estadoPantalla === 'menu') {
+    dibujarMenu();
+    return;
+  }
   background(COLOR);
-   actualizarTemporizador();
+  actualizarTemporizador();
   if (gato.vida > 0) {
     gato.reaparecer();
     if (globo.vida > 0 && frameCount % 10 === 0) {
@@ -559,10 +690,7 @@ if (direccion && !gato.reapareciendo) {
 }
   status();
   if (gameWon || gato.vida <= 0) {
-    if (gato.vida <= 0) {
-   Perder(); // muestra menu game over
   noLoop();
-}
 }
 }
 // The board answers the question, so the status line just reads it off.
@@ -591,13 +719,34 @@ function status() {
 );
   pop();
 }
-function mousePressed() {
-  if (gato && gato.vida <= 0) { // clic para reiniciar al perder
-  ResetBoton();
-  }
-}
+function mousePressed() {  }
 function keyPressed() {
+  if (estadoPantalla === 'menu') {
 
+  if (keyCode === UP_ARROW || key === 'w' || key === 'W') {
+    opcionMenu =
+      (opcionMenu - 1 + OPCIONES_MENU.length)
+      % OPCIONES_MENU.length;
+
+    mensajeMenu = '';
+    return false;
+  }
+
+  if (keyCode === DOWN_ARROW || key === 's' || key === 'S') {
+    opcionMenu =
+      (opcionMenu + 1) % OPCIONES_MENU.length;
+
+    mensajeMenu = '';
+    return false;
+  }
+
+  if (keyCode === ENTER || key === ' ') {
+    activarOpcionMenu();
+    return false;
+  }
+
+  return false;
+}
   if (
     !gato ||
     gato.vida <= 0 ||
@@ -644,29 +793,3 @@ function direccionPresionada() {
 
   return null;
 }
-
-function Perder() { // menu de game over
-  push();
-  fill(0, 160);
- rect(0, HUD_H, BOARD_W, BOARD_H);
-  fill(255);
-  textSize(36);
-  text('GAME OVER', width / 2, HUD_H + BOARD_H / 2 - 40);
-  rectMode(CENTER);
-   fill('#e63946');
-  rect(width / 2, HUD_H + BOARD_H / 2 + 25, 180, 50, 8);
-  fill(255);
-  textSize(20);
-  text('REINICIAR', width / 2, HUD_H + BOARD_H / 2 + 25);
-  pop();
-}
-
-function ResetBoton() { // reiniciar
-  const bx = width / 2;
- const by = HUD_H + BOARD_H / 2 + 25;
-  if (mouseX >= bx - 90 && mouseX <= bx + 90 && mouseY >= by - 25 && mouseY <= by + 25) {
-   newRound();
-    loop();
-  }
-}
-
