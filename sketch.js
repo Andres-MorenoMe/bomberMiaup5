@@ -1,19 +1,12 @@
 'use strict';
-
-// n×n turn-taking on ONE board.
-//
-// Player 1 plays 'X', player 2 plays 'O'. One grid holds both, so a cell's value
-// is the only record of who put it there — a record nothing in this sketch
-// reads yet. Reading it is a mechanic, and it gets a chapter of its own.
 const n=2.3;
 const FILAS = 11;     // filas del tablero (alto)
 const COLUMNAS = 16;  // columnas del tablero (ancho)
-const celda =32;
-const BOARD_W = celda*COLUMNAS*n;
-const BOARD_H = celda*FILAS*n;// board side, in pixels
+const TAM_CELDA = Math.round(32 * n)
+const BOARD_W = TAM_CELDA*COLUMNAS;
+const BOARD_H = TAM_CELDA*FILAS;// board side, in pixels
 const HUD_H = 40;//Head Up Display
-// two players, two marks
-
+const COLOR= '#489d51'
 let game;                              // the one and only board
 let capaBombas;
 let gato
@@ -21,27 +14,21 @@ let globo;
 let papa;
 let turn ='';
 let contador=0;
-
-
-
-
-
+let imgGato;
+let imgBloque;
 let bombas = []; //  variables que usan las bombas
 let explosiones = [];
-
 const TIEMPO_BOMBA = 1200;// lo que demora la bomba en explotar en milisegundos
 const TIEMPO_CALAVERA = 2000; //el tiempo que se mantiene la calavera en pantalla en ms
 const TIEMPO_FUEGO = 250;//el tiempo que se mantiene el feugo en pantalla en ms
 const ALCANCE_BOMBA = 2;
 const MAX_BOMBAS = 3;
-
 class Entity {
   constructor(board, emoji) {
     this.board = board;
     this.display = emoji;
   }
 }
-
 class Bomba extends Entity {
   constructor(board, emoji, row, col) {
     super(board, emoji);
@@ -50,64 +37,50 @@ class Bomba extends Entity {
     this.tiempo = millis();
     this.explotada = false;
   }
-
   update() {
     if (millis() - this.tiempo >= TIEMPO_BOMBA) {
       this.explotar();
     }
   }
-
   explotar() {
   if (this.explotada) return;
   this.explotada = true;
-
   this.board.clear(this.row, this.col);
-
   let celdasFuego = [[this.row, this.col]];
   const direcciones = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-
   for (let [df, dc] of direcciones) {
     for (let i = 1; i <= ALCANCE_BOMBA; i++) {
       let fila = this.row + df * i;
       let col = this.col + dc * i;
       let contenido = game.read(fila, col);
-
       if (contenido && !(contenido instanceof Personaje)) {
         break;
       }
-
       celdasFuego.push([fila, col]);
     }
   }
-
   const afectados = new Set();
   for (let [fila, col] of celdasFuego) {
     this.afectar(fila, col, afectados);
   }
-
   explosiones.push({ celdas: celdasFuego, tiempo: millis() });
-
   let indice = bombas.indexOf(this);
   if (indice !== -1) {
     bombas.splice(indice, 1);
   }
 }
-
 afectar(fila, col, afectados) {
   let personaje = game.read(fila, col);
-
   if (personaje instanceof Personaje && !afectados.has(personaje)) {
     afectados.add(personaje);
     personaje.recibirDanio();
   }
-
   let otraBomba = capaBombas.read(fila, col);
   if (otraBomba instanceof Bomba && otraBomba !== this) {
     otraBomba.explotar();
   }
 }
 }
-
 class Personaje extends Entity {
   constructor(board, emoji, row,col) {
     super(board, emoji);
@@ -117,7 +90,6 @@ class Personaje extends Entity {
     this.dirCol = 0;
     this.vida=1;
   }
-
   _place(row, col) {
     this._fromRow = this.row;
     this._fromCol = this.col;
@@ -126,10 +98,9 @@ class Personaje extends Entity {
     this._moved = millis();
   }
 }
-
 class Jugador extends Personaje {
-  constructor(board, emoji, row,col) {
-    const spriteNormal = crearEmojiReducido(emoji, 0.55);
+  constructor(board, imgGato, row,col) {
+    const spriteNormal = imgGato;
     super(board, spriteNormal, row, col);
     this.spriteCalavera = crearEmojiReducido('💀', 0.55);
     this.spriteNormal=spriteNormal
@@ -139,7 +110,6 @@ class Jugador extends Personaje {
   }
   reaparecer() {
     if (!this.reapareciendo) return;
-
     if (millis() - this.tiempoDanio >= TIEMPO_CALAVERA) {
       // Reubica al jugador en una celda vacía segura tras perder una vida
       this.board.clear(this.row, this.col);
@@ -152,49 +122,38 @@ class Jugador extends Personaje {
   }
   recibirDanio() {
    if (this.reapareciendo || this.vida <= 0) return;
-
     this.vida--;
-    this.display = this.spriteCalavera;
-    
+    this.display = this.spriteCalavera;  
     if (this.vida <= 0) {
       turn = '💀 Game Over - Sin vidas';
       return;
     }
-
-    // Se queda en su celda actual 2 segundos antes de reaparecer
-    this.reapareciendo = true;
+    this.reapareciendo = true;// Se queda en su celda actual 2 segundos antes de reaparecer
     this.tiempoDanio = millis();
   }
-
   move(dirFila, dirCol) {
     if (this.reapareciendo) return false;
     const row = this.row + dirFila;
     const col = this.col + dirCol;
     const destino = this.board.read(row, col);
-
-    // Si el jugador intenta caminar hacia donde está un enemigo
-    if (destino instanceof Enemigo) {
+    if (destino instanceof Enemigo) {    // Si el jugador intenta caminar hacia donde está un enemigo
       this.recibirDanio();
       return false;
     }
-
     if (!esCeldaLibre(row, col)) {
       return false;
     }
-
     this.board.fill(row, col, this);
     this.board.clear(this.row, this.col);
     this._place(row, col);
     return true;
   }
-
   locate() {
     let row = this.row;
     let col = this.col;
     return [row,col];
   }
 }
-
 class Enemigo extends Personaje {
   constructor(board, emoji, row, col) {
     super(board, emoji, row, col);
@@ -203,29 +162,24 @@ class Enemigo extends Personaje {
    move() {
     let row = this.row + this.dirFila;
     let col = this.col + this.dirCol;
-
     // Si la celda al frente es el Jugador, lo ataca antes de cambiar de rumbo
     let destino = this.board.read(row, col);
     if (destino instanceof Jugador && !destino.reapareciendo) {
       destino.recibirDanio();
       return false;
     }
-
     if (!esCeldaLibre(row, col) || (this.dirFila == 0 && this.dirCol == 0)) {
       [row, col, this.dirFila, this.dirCol] = genDireccion(this.row, this.col);
     }
-
     // Verifica de nuevo por si al girar apuntó directo al jugador
     destino = this.board.read(row, col);
     if (destino instanceof Jugador && !destino.reapareciendo) {
       destino.recibirDanio();
       return false;
     }
-
     if (!esCeldaLibre(row, col)) {
       return false;
     }
-
     this.board.fill(row, col, this);
     this.board.clear(this.row, this.col);
     this._place(row, col);
@@ -233,71 +187,76 @@ class Enemigo extends Personaje {
   }
   recibirDanio() {
     this.vida--;
-
     if (this.vida <= 0) {
       this.board.clear(this.row, this.col);
     }
   }
 }
- 
+async function cargarImagen(ruta) {
+  try {
+    return await loadImage(ruta);
+  } catch (error) {
+    console.error(`No se pudo cargar la imagen: ${ruta}`, error);
+    return null;
+  }
+}
+async function setup() {
 
- 
-
-function setup() {
   createCanvas(BOARD_W, BOARD_H + HUD_H);
   textAlign(CENTER, CENTER);
+  
+  [imgGato, imgBloque] = await Promise.all([
+  cargarImagen('./Jugador1Frontal.png'),
+  cargarImagen('./bloque.png')
+  ]);
   frameRate(60);
   newRound();
 }
-
 // A fresh board at a fresh size. Nothing else has to change with it.
 function newRound() {
-
   Quadrille.cellLength = (BOARD_W/COLUMNAS);    // scale the cells to fit the canvas
   capaBombas = createQuadrille(COLUMNAS, FILAS);
   game = createQuadrille(COLUMNAS, FILAS);
    bombas = [];
   explosiones = [];
   turn = '';
-
   // Muros horizontales (recorren las columnas: 0 a 14)
   for (let i = 0; i < COLUMNAS; i++) {
-    const muro1 =new Entity(game, '⬜');
+    const muro1 =new Entity(game, imgBloque);
     game.fill(0, i, muro1);
     game.fill(FILAS-1, i, muro1);
   }
    // Muro vertical (recorre las filas: 0 a 12)
   for (let j = 0; j < FILAS; j++) {
-    const muro2= new Entity(game, '⬜')
+    const muro2= new Entity(game, imgBloque)
     game.fill(j, 0,muro2);
     game.fill(j, COLUMNAS-1,muro2);
   }
-  let [jfila, jcol] = genCoordenadas();
-gato = new Jugador(game, '🐱', 1, 1);
+gato = new Jugador(game, imgGato, 1, 1);// el jugador 1 aparece siempre ne la esquina superior izquierda
 game.fill(1, 1, gato);
 
  let [afila, acol]=genCoordenadas()
   globo= new Enemigo(game, '👾',afila,acol)
   game.fill(afila, acol,globo);
 }
-function genCoordenadas(){
-   let fila, col;
-    while(true){
-      fila = int(random(1,FILAS-1));//coordenadas del interior 1-11
-      col = int(random(1, COLUMNAS-1));// 1-13
-      if(esCeldaLibre(fila, col))
+function genCoordenadas() {
+  let fila, col;
+
+  while (true) {
+    fila = int(random(1, FILAS - 1));
+    col = int(random(1, COLUMNAS - 1));
+
+    if (esCeldaLibre(fila, col))
       return [fila, col];
-      }
+  }
 }
 function genDireccion(fila, col) {
-  
   const posibles = [
   [fila - 1, col, -1, 0], // arriba
   [fila + 1, col,  1, 0], // abajo
   [fila, col - 1,  0, -1], // izquierda
   [fila, col + 1,  0, 1]  // derecha
 ];
-
   let intentos = 0;
   while (intentos < 20) {
     let iCombinacion = int(random(0, 4));
@@ -325,17 +284,14 @@ function dibujarExplosiones() {
       push();
       textAlign(CENTER, CENTER);
       textSize(Quadrille.cellLength * 0.7);
-
       text(
         '🔥',
         col * Quadrille.cellLength + Quadrille.cellLength / 2,
         fila * Quadrille.cellLength + HUD_H + Quadrille.cellLength / 2
       );
-
       pop();
     }
   }
-
   explosiones = explosiones.filter(
     explosion => millis() - explosion.tiempo < TIEMPO_FUEGO
   );
@@ -344,36 +300,27 @@ function esCeldaLibre(row, col) {
   return game.isEmpty(row, col) && capaBombas.isEmpty(row, col);
 }
 function draw() {
-  background('#faf7f0');
-
+  background(COLOR);
   if (gato.vida > 0) {
     gato.reaparecer();
-      
     if (globo.vida > 0 && frameCount % 10 === 0) {
       globo.move();
     }
-  
     for (let bomba of [...bombas]) {
       bomba.update();
     }
   }
-
   // Capa 1 (fondo): cuadrícula y bombas sin explotar
-  drawQuadrille(capaBombas, { y: HUD_H, outline: '#cbbf9e', outlineWeight: 2 });
-
+  drawQuadrille(capaBombas, { y: HUD_H, outline:COLOR, outlineWeight: 2 });
   // Capa 2 (intermedia): fuego de las explosiones
   dibujarExplosiones();
-
   // Capa 3 (frente): muros, gato y enemigo por encima del fuego
   drawQuadrille(game, { y: HUD_H, outline: 'rgba(0, 0, 0, 0)', outlineWeight: 0 });
-  
   status();
-  
   if (gato.vida <= 0) {
     noLoop();
   }
 }
-
 // The board answers the question, so the status line just reads it off.
 function status() {
   push();
@@ -386,13 +333,7 @@ function status() {
   text(textoEstado, width /2, HUD_H / 2);
   pop();
 }
-
-function mousePressed() {
-   
-}
-
-
-
+function mousePressed() {  }
 function keyPressed() {
   let direccion;
   if (!gato || gato.vida <= 0 || gato.reapareciendo) return;
@@ -416,7 +357,6 @@ function keyPressed() {
   } else if (keyCode === RIGHT_ARROW || key === 'ArrowRight' || key === 'd' || key === 'D') {
     direccion = [0, 1];
   }
-
   if (direccion && gato) {
   const [dirFila, dirCol] = direccion;
   gato.move(dirFila, dirCol);
