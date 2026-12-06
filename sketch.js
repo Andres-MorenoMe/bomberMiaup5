@@ -1,12 +1,32 @@
 'use strict';
-const n=1.3;
-const FILAS = 11;     // filas del tablero (alto)
-const COLUMNAS = 17;  // columnas del tablero (ancho)
-const TAM_CELDA = Math.round(32 * n)
-const BOARD_W = TAM_CELDA*COLUMNAS;
-const BOARD_H = TAM_CELDA*FILAS;// board side, in pixels
-const HUD_H = 40;//Head Up Display
+
+// ============================================================
+// CONFIGURACIÓN GENERAL
+// ============================================================
+
+const n = 1.3;
+const FILAS = 11;
+const COLUMNAS = 17;
+const TAM_CELDA = Math.round(32 * n);
+const BOARD_W = TAM_CELDA * COLUMNAS;
+const BOARD_H = TAM_CELDA * FILAS;
+const HUD_H = 40;
 const MENU_H = 580;
+
+const COLOR = '#489d51';
+const VELOCIDAD_NORMAL_MS = 220;
+const VELOCIDAD_PATIN_MS = 110;
+const DURACION_PARTIDA = 200;
+const TIEMPO_BOMBA = 1200;
+const TIEMPO_CALAVERA = 2000;
+const TIEMPO_FUEGO = 250;
+const TIEMPO_TRANSICION_NIVEL = 1500;
+const TOTAL_NIVELES = 3;
+const NUM_LADRILLOS = 30;
+
+// ============================================================
+// ESTADO DEL JUEGO Y VARIABLES GLOBALES
+// ============================================================
 
 let estadoPantalla = 'menu';
 let opcionMenu = 0;
@@ -17,47 +37,52 @@ const OPCIONES_MENU = [
   'PLAY DUPLA',
   '1 VS 1'
 ];
-const COLOR= '#489d51'
-let game;                              // the one and only board
-let capaBombas;
-let gato
-let globo; 
-let papa;
-let turn ='';
-let contador=0;
-let imgGato; //imagenes importadas
-let imgBloque;
-let imgLadrillo;
-let numLadrillos=30;
-let bombas = []; //  variables que usan las bombas
+
+let game = null;
+let capaBombas = null;
+let gato = null;
+let enemigos = [];
+let bombas = [];
 let explosiones = [];
-const TIEMPO_BOMBA = 1200;// lo que demora la bomba en explotar en milisegundos
-const TIEMPO_CALAVERA = 2000; //el tiempo que se mantiene la calavera en pantalla en ms
-const TIEMPO_FUEGO = 250;//el tiempo que se mantiene el feugo en pantalla en ms
+let papa = null;
+
+let turn = '';
+let contador = 0;
+let nivelActual = 1;
+let gameWon = false;
+let inicioTransicionNivel = 0;
+
+let imgGato = null;
+let imgBloque = null;
+let imgLadrillo = null;
+
 let ALCANCE_BOMBA = 2;
 let MAX_BOMBAS = 1;
-let gameWon = false;
-const VELOCIDAD_NORMAL_MS = 220;
-const VELOCIDAD_PATIN_MS = 110;
-const DURACION_PARTIDA = 200;//constantes de tiempo
+
 let inicioPartida = 0;
 let tiempoRestante = DURACION_PARTIDA;
 let finalTime = false;
 let ultimoMovimientoJugador = 0;
+
+// ============================================================
+// CLASES DEL JUEGO
+// ============================================================
+
 class Entity {
   constructor(board, emoji) {
     this.board = board;
     this.display = emoji;
   }
 }
+
 class Door extends Entity {
   constructor(board, row, col) {
     super(board, '🚪');
-
     this.row = row;
     this.col = col;
   }
 }
+
 class PowerUp extends Entity {
   constructor(board, tipo, row, col) {
     const iconos = {
@@ -65,66 +90,76 @@ class PowerUp extends Entity {
       patin: '🛼',
       petardo: '🧨'
     };
+
     super(board, iconos[tipo] || '❔');
     this.tipo = tipo;
     this.row = row;
     this.col = col;
     this.activado = false;
   }
+
   activar(jugador) {
     if (this.activado) return;
+
     switch (this.tipo) {
       case 'flama':
         ALCANCE_BOMBA += 1;
         break;
+
       case 'patin':
-        jugador.intervaloMovimiento =
-          VELOCIDAD_PATIN_MS;
+        jugador.intervaloMovimiento = VELOCIDAD_PATIN_MS;
         break;
+
       case 'petardo':
         MAX_BOMBAS = 2;
         break;
     }
+
     this.activado = true;
   }
 }
+
 class Brick extends Entity {
   constructor(board, emoji, row, col) {
-  super(board,emoji);
-  this.row = row;
-  this.col = col;
-  this.destruido = false;
+    super(board, emoji);
+    this.row = row;
+    this.col = col;
+    this.destruido = false;
   }
+
   destruir() {
-  if (this.destruido) return;
-  if (this.board.read(this.row, this.col) === this) {
-    this.board.clear(this.row, this.col);
-    contador++;
+    if (this.destruido) return;
+
+    if (this.board.read(this.row, this.col) === this) {
+      this.board.clear(this.row, this.col);
+      contador++;
+    }
+
+    this.destruido = true;
   }
-  this.destruido = true;
 }
-}
+
 class Secret extends Brick {
   constructor(board, display, row, col, recompensa) {
     super(board, display, row, col);
     this.recompensa = recompensa;
   }
+
   destruir() {
     if (this.destruido) return false;
+
     if (this.board.read(this.row, this.col) !== this) {
       this.destruido = true;
       return false;
     }
-    this.board.fill(
-      this.row,
-      this.col,
-      this.recompensa
-    );
+
+    this.board.fill(this.row, this.col, this.recompensa);
     contador++;
     this.destruido = true;
     return true;
   }
 }
+
 class Bomba extends Entity {
   constructor(board, emoji, row, col) {
     super(board, emoji);
@@ -133,70 +168,105 @@ class Bomba extends Entity {
     this.tiempo = millis();
     this.explotada = false;
   }
+
   update() {
-    if (millis() - this.tiempo >= TIEMPO_BOMBA) {
+    if (!this.explotada && millis() - this.tiempo >= TIEMPO_BOMBA) {
       this.explotar();
     }
   }
+
   explotar() {
-  if (this.explotada) return;
-  this.explotada = true;
-  this.board.clear(this.row, this.col);
-  let celdasFuego = [[this.row, this.col]];
-  const direcciones = [[-1, 0], [1, 0], [0, -1], [0, 1]];
- for (let [df, dc] of direcciones) {
-  for (let i = 1; i <= ALCANCE_BOMBA; i++) {
-    const fila = this.row + df * i;
-    const col = this.col + dc * i;
-    if (
-      fila < 0 || fila >= FILAS ||    // Evitar salir de los límites del tablero.
-      col < 0 || col >= COLUMNAS
-    ) {
-      break;
+    if (this.explotada) return;
+
+    this.explotada = true;
+    this.board.clear(this.row, this.col);
+
+    const celdasFuego = [[this.row, this.col]];
+
+    const direcciones = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1]
+    ];
+
+    for (const [df, dc] of direcciones) {
+      for (let i = 1; i <= ALCANCE_BOMBA; i++) {
+        const fila = this.row + df * i;
+        const col = this.col + dc * i;
+
+        if (
+          fila < 0 || fila >= FILAS ||
+          col < 0 || col >= COLUMNAS
+        ) {
+          break;
+        }
+
+        const contenido = game.read(fila, col);
+
+        // El fuego destruye el ladrillo alcanzado y no continúa detrás de él.
+        if (contenido instanceof Brick) {
+          celdasFuego.push([fila, col]);
+          break;
+        }
+
+        // Muros, puertas y potenciadores detienen el fuego.
+        if (contenido && !(contenido instanceof Personaje)) {
+          break;
+        }
+
+        celdasFuego.push([fila, col]);
+      }
     }
-    const contenido = game.read(fila, col);
-    if (contenido instanceof Brick) {    // Si encuentra un ladrillo, lo alcanza y se detiene.
-      celdasFuego.push([fila, col]);
-      break;
+
+    const afectados = new Set();
+
+    for (const [fila, col] of celdasFuego) {
+      this.afectar(fila, col, afectados);
     }
-    if (contenido && !(contenido instanceof Personaje)) { // Los muros detienen la explosión.
-      break;
+
+    explosiones.push({
+      celdas: celdasFuego,
+      tiempo: millis()
+    });
+
+    const indice = bombas.indexOf(this);
+
+    if (indice !== -1) {
+      bombas.splice(indice, 1);
     }
-    celdasFuego.push([fila, col]);// Casillas vacías y personajes.
+  }
+
+  afectar(fila, col, afectados) {
+    const detectado = game.read(fila, col);
+
+    if (detectado instanceof Brick) {
+      detectado.destruir();
+    }
+
+    if (detectado instanceof Personaje && !afectados.has(detectado)) {
+      afectados.add(detectado);
+      detectado.recibirDanio();
+    }
+
+    const otraBomba = capaBombas.read(fila, col);
+
+    if (otraBomba instanceof Bomba && otraBomba !== this) {
+      otraBomba.explotar();
+    }
   }
 }
-  const afectados = new Set();
-  for (let [fila, col] of celdasFuego) {
-    this.afectar(fila, col, afectados);
-  }
-  explosiones.push({ celdas: celdasFuego, tiempo: millis() });
-  let indice = bombas.indexOf(this);
-  if (indice !== -1) {
-    bombas.splice(indice, 1);
-  }
-}
-afectar(fila, col, afectados) {
-  let detectado = game.read(fila, col);
-  if(detectado instanceof Brick) detectado.destruir();
-  if (detectado instanceof Personaje && !afectados.has(detectado)) {
-    afectados.add(detectado);
-    detectado.recibirDanio();
-  } 
-  let otraBomba = capaBombas.read(fila, col);
-  if (otraBomba instanceof Bomba && otraBomba !== this) {
-    otraBomba.explotar();
-  }
-}
-}
+
 class Personaje extends Entity {
-  constructor(board, emoji, row,col) {
+  constructor(board, emoji, row, col) {
     super(board, emoji);
-    this.row=row;
-    this.col=col;
+    this.row = row;
+    this.col = col;
     this.dirFila = 0;
     this.dirCol = 0;
-    this.vida=1;
+    this.vida = 1;
   }
+
   _place(row, col) {
     this._fromRow = this.row;
     this._fromCol = this.col;
@@ -205,116 +275,186 @@ class Personaje extends Entity {
     this._moved = millis();
   }
 }
+
 class Jugador extends Personaje {
-  constructor(board, imgGato, row,col) {
-    const spriteNormal = imgGato;
-    super(board, spriteNormal, row, col);
+  constructor(board, imagenGato, row, col) {
+    super(board, imagenGato, row, col);
+
     this.spriteCalavera = crearEmojiReducido('💀', 0.55);
-    this.spriteNormal=spriteNormal
+    this.spriteNormal = imagenGato;
     this.vida = 3;
     this.reapareciendo = false;
     this.tiempoDanio = 0;
     this.intervaloMovimiento = VELOCIDAD_NORMAL_MS;
   }
+
   reaparecer() {
     if (!this.reapareciendo) return;
+
     if (millis() - this.tiempoDanio >= TIEMPO_CALAVERA) {
-      // Reubica al jugador en una celda vacía segura tras perder una vida
+      const posicion = genCoordenadas();
+
+      // Si no hay casillas disponibles, se conserva la posición actual.
+      if (!posicion) {
+        this.display = this.spriteNormal;
+        this.reapareciendo = false;
+        return;
+      }
+
+      const [nuevaFila, nuevaCol] = posicion;
+
       this.board.clear(this.row, this.col);
-      const [nuevaFila, nuevaCol] = genCoordenadas();
       this.board.fill(nuevaFila, nuevaCol, this);
+
       this._place(nuevaFila, nuevaCol);
+
       this.display = this.spriteNormal;
       this.reapareciendo = false;
     }
   }
+
   recibirDanio() {
-   if (this.reapareciendo || this.vida <= 0) return;
+    if (this.reapareciendo || this.vida <= 0) return;
+
     this.vida--;
-    this.display = this.spriteCalavera;  
+    this.display = this.spriteCalavera;
+
     if (this.vida <= 0) {
-      turn = '💀 Game Over ';
+      turn = '💀 GAME OVER';
       return;
     }
-    this.reapareciendo = true;// Se queda en su celda actual 2 segundos antes de reaparecer
+
+    this.reapareciendo = true;
     this.tiempoDanio = millis();
   }
+
   move(dirFila, dirCol) {
-    if (this.reapareciendo) return false;
+    if (this.reapareciendo || gameWon) return false;
+
     const row = this.row + dirFila;
     const col = this.col + dirCol;
+
+    // Evita consultar casillas fuera del tablero.
+    if (
+      row < 0 || row >= FILAS ||
+      col < 0 || col >= COLUMNAS
+    ) {
+      return false;
+    }
+
     const destino = this.board.read(row, col);
-    if (destino instanceof Enemigo) {    // Si el jugador intenta caminar hacia donde está un enemigo
+
+    if (destino instanceof Enemigo) {
       this.recibirDanio();
       return false;
     }
-    if (destino instanceof PowerUp) {// si se camina en un power up
-    destino.activar(this);
-    this.board.fill(row, col, this);
-    this.board.clear(this.row, this.col);
-    this._place(row, col);
-    return true;
+
+    if (destino instanceof PowerUp) {
+      destino.activar(this);
+
+      this.board.fill(row, col, this);
+      this.board.clear(this.row, this.col);
+
+      this._place(row, col);
+      return true;
     }
-    if (destino instanceof Door) {//si se camina en una puerta
-  this.board.fill(row, col, this);
-  this.board.clear(this.row, this.col);
-  this._place(row, col);
-  gameWon = true;
-  turn = '🏆 ¡Nivel completado!';
-  return true;
-}
+
+    if (destino instanceof Door) {
+      this.board.fill(row, col, this);
+      this.board.clear(this.row, this.col);
+
+      this._place(row, col);
+      completarNivel();
+
+      return true;
+    }
+
     if (!esCeldaLibre(row, col)) {
       return false;
     }
+
     this.board.fill(row, col, this);
     this.board.clear(this.row, this.col);
+
     this._place(row, col);
     return true;
   }
+
   locate() {
-    let row = this.row;
-    let col = this.col;
-    return [row,col];
+    return [this.row, this.col];
   }
 }
+
 class Enemigo extends Personaje {
   constructor(board, emoji, row, col) {
     super(board, emoji, row, col);
     this.vida = 1;
   }
-   move() {
+
+  move() {
+    if (this.vida <= 0 || estadoPantalla !== 'juego') {
+      return false;
+    }
+
     let row = this.row + this.dirFila;
     let col = this.col + this.dirCol;
-    // Si la celda al frente es el Jugador, lo ataca antes de cambiar de rumbo
-    let destino = this.board.read(row, col);
-    if (destino instanceof Jugador && !destino.reapareciendo) {
-      destino.recibirDanio();
-      return false;
+
+    if (
+      row >= 0 && row < FILAS &&
+      col >= 0 && col < COLUMNAS
+    ) {
+      let destino = this.board.read(row, col);
+
+      if (destino instanceof Jugador && !destino.reapareciendo) {
+        destino.recibirDanio();
+        return false;
+      }
     }
-    if (!esCeldaLibre(row, col) || (this.dirFila == 0 && this.dirCol == 0)) {
-      [row, col, this.dirFila, this.dirCol] = genDireccion(this.row, this.col);
+
+    if (
+      !esCeldaLibre(row, col) ||
+      (this.dirFila === 0 && this.dirCol === 0)
+    ) {
+      [row, col, this.dirFila, this.dirCol] =
+        genDireccion(this.row, this.col);
     }
-    // Verifica de nuevo por si al girar apuntó directo al jugador
-    destino = this.board.read(row, col);
-    if (destino instanceof Jugador && !destino.reapareciendo) {
-      destino.recibirDanio();
-      return false;
+
+    if (
+      row >= 0 && row < FILAS &&
+      col >= 0 && col < COLUMNAS
+    ) {
+      const destino = this.board.read(row, col);
+
+      if (destino instanceof Jugador && !destino.reapareciendo) {
+        destino.recibirDanio();
+        return false;
+      }
     }
+
     if (!esCeldaLibre(row, col)) {
       return false;
     }
+
     this.board.fill(row, col, this);
     this.board.clear(this.row, this.col);
+
     this._place(row, col);
     return true;
   }
+
   recibirDanio() {
     this.vida--;
+
     if (this.vida <= 0) {
       this.board.clear(this.row, this.col);
     }
   }
 }
+
+// ============================================================
+// CARGA DE IMÁGENES E INICIALIZACIÓN
+// ============================================================
+
 async function cargarImagen(ruta) {
   try {
     return await loadImage(ruta);
@@ -323,235 +463,482 @@ async function cargarImagen(ruta) {
     return null;
   }
 }
-async function setup() {
 
+async function setup() {
   createCanvas(BOARD_W, MENU_H);
   textAlign(CENTER, CENTER);
-  
+
   [imgGato, imgBloque, imgLadrillo] = await Promise.all([
-  cargarImagen('./Jugador2Frontal.png'),
-  cargarImagen('./bloque.png'),
+    cargarImagen('./Jugador2Frontal.png'),
+    cargarImagen('./bloque.png'),
     cargarImagen('./ladrillos3.png')
   ]);
+
   frameRate(60);
-estadoPantalla = 'menu';
+  estadoPantalla = 'menu';
+  loop();
 }
-// A fresh board at a fresh size. Nothing else has to change with it.
+
+// ============================================================
+// GENERACIÓN DE UNA RONDA / NIVEL
+// ============================================================
+
 function newRound() {
-  Quadrille.cellLength = (BOARD_W/COLUMNAS);    // scale the cells to fit the canvas
-  capaBombas = createQuadrille(COLUMNAS, FILAS);
-  game = createQuadrille(COLUMNAS, FILAS);
-  contador = 0;// configuracion del tiempo
+  // Se conservan vidas y velocidad al pasar de nivel.
+  const vidasConservadas = gato ? gato.vida : 3;
+
+  const velocidadConservada = gato
+    ? gato.intervaloMovimiento
+    : VELOCIDAD_NORMAL_MS;
+
+  gameWon = false;
+  enemigos = [];
+  bombas = [];
+  explosiones = [];
+  papa = null;
+  contador = 0;
+  turn = '';
+  finalTime = false;
+
   inicioPartida = millis();
   tiempoRestante = DURACION_PARTIDA;
-  const tiposPowerUp = [
-  'flama',
-  'patin',
-  'petardo'
-  ];
-  const tipoPowerUp = tiposPowerUp[ Math.floor(Math.random() * tiposPowerUp.length)];
-  finalTime = false;
-   bombas = [];
-  explosiones = [];
-  turn = '';
-  // Muros horizontales (recorren las columnas: 0 a 14)
+  ultimoMovimientoJugador = 0;
+
+  Quadrille.cellLength = BOARD_W / COLUMNAS;
+
+  capaBombas = createQuadrille(COLUMNAS, FILAS);
+  game = createQuadrille(COLUMNAS, FILAS);
+
+  // Construcción de muros y pilares.
   for (let i = 0; i < COLUMNAS; i++) {
-    const muro=new Entity(game, imgBloque);
-   
-    // Muro vertical (recorre las filas: 0 a 12)
-  for (let j = 0; j < FILAS; j++) {
-    game.fill(j, 0,muro);
-    game.fill(j, COLUMNAS-1,muro);
-    if(i%2==0&&j%2==0) game.fill(j, i,muro);//genera los cuadrados intermedios
-  
-      
+    const muro = new Entity(game, imgBloque);
+
+    for (let j = 0; j < FILAS; j++) {
+      game.fill(j, 0, muro);
+      game.fill(j, COLUMNAS - 1, muro);
+
+      if (i % 2 === 0 && j % 2 === 0) {
+        game.fill(j, i, muro);
+      }
     }
+
     game.fill(0, i, muro);
-    game.fill(FILAS-1, i, muro);
+    game.fill(FILAS - 1, i, muro);
   }
-    gato = new Jugador(game, imgGato, 1, 1);// el jugador 1 aparece siempre ne la esquina superior izquierda
-    game.fill(1, 1, gato);
-      // Elegir dos posiciones diferentes para los secretos.
-    const indicePowerUp = Math.floor(random(numLadrillos));
-    
-    let indicePuerta = Math.floor(random(numLadrillos - 1));
-    
+
+  // Crear al jugador en la esquina superior izquierda.
+  gato = new Jugador(game, imgGato, 1, 1);
+
+  gato.vida = vidasConservadas;
+  gato.intervaloMovimiento = velocidadConservada;
+
+  game.fill(1, 1, gato);
+
+  // Preparar posiciones posibles para los ladrillos.
+  // Se mantiene la regla original: fila > 2 y columna > 2.
+  const posicionesLadrillos = [];
+
+  for (let fila = 3; fila < FILAS - 1; fila++) {
+    for (let col = 3; col < COLUMNAS - 1; col++) {
+      if (esCeldaLibre(fila, col)) {
+        posicionesLadrillos.push([fila, col]);
+      }
+    }
+  }
+
+  // Mezclar las posiciones para distribuir los ladrillos al azar.
+  for (let i = posicionesLadrillos.length - 1; i > 0; i--) {
+    const j = Math.floor(random(i + 1));
+
+    [posicionesLadrillos[i], posicionesLadrillos[j]] =
+      [posicionesLadrillos[j], posicionesLadrillos[i]];
+  }
+
+  const cantidadLadrillos = Math.min(
+    NUM_LADRILLOS,
+    posicionesLadrillos.length
+  );
+
+  const tiposPowerUp = ['flama', 'patin', 'petardo'];
+  const tipoPowerUp = random(tiposPowerUp);
+
+  const indicePowerUp = cantidadLadrillos > 0
+    ? Math.floor(random(cantidadLadrillos))
+    : -1;
+
+  let indicePuerta = -1;
+
+  if (cantidadLadrillos > 1) {
+    indicePuerta = Math.floor(random(cantidadLadrillos - 1));
+
     if (indicePuerta >= indicePowerUp) {
       indicePuerta++;
     }
-   // Generar los 30 ladrillos.
-for (let k = 0; k < numLadrillos; k++) {
-
-  // Buscar una posición disponible.
-  const posicion = genCoordenadas();
-
-  if (!posicion) {
-    console.warn('No hay más posiciones disponibles.');
-    break;
-  }
- 
-  const [fila, col] = posicion;
-  if(fila>2&&col>2){
-  let ladrillo;
-
-  // PRIMER SECRETO: contiene un potenciador.
-  if (k === indicePowerUp) {
-
-    const recompensa = new PowerUp(
-      game,
-      tipoPowerUp,
-      fila,
-      col
-    );
-
-    ladrillo = new Secret(
-      game,
-      imgLadrillo,
-      fila,
-      col,
-      recompensa
-    );
-
   }
 
-  // SEGUNDO SECRETO: contiene la puerta.
-  else if (k === indicePuerta) {
+  // Crear ladrillos normales, secreto con poder y secreto con puerta.
+  for (let k = 0; k < cantidadLadrillos; k++) {
+    const [fila, col] = posicionesLadrillos[k];
+    let ladrillo;
 
-    const recompensa = new Door(
-      game,
-      fila,
-      col
-    );
+    if (k === indicePowerUp) {
+      const recompensa = new PowerUp(
+        game,
+        tipoPowerUp,
+        fila,
+        col
+      );
 
-    ladrillo = new Secret(
-      game,
-      imgLadrillo,
-      fila,
-      col,
-      recompensa
-    );
+      ladrillo = new Secret(
+        game,
+        imgLadrillo,
+        fila,
+        col,
+        recompensa
+      );
 
+    } else if (k === indicePuerta) {
+      const recompensa = new Door(game, fila, col);
+
+      ladrillo = new Secret(
+        game,
+        imgLadrillo,
+        fila,
+        col,
+        recompensa
+      );
+
+    } else {
+      ladrillo = new Brick(
+        game,
+        imgLadrillo,
+        fila,
+        col
+      );
+    }
+
+    game.fill(fila, col, ladrillo);
   }
 
-  // RESTANTES: ladrillos normales.
-  else {
+  // Crear tantos enemigos como indique el nivel actual.
+  for (let i = 0; i < nivelActual; i++) {
+    const posicion = genCoordenadasEnemigo();
 
-    ladrillo = new Brick(
+    if (!posicion) {
+      console.warn('No hay posiciones libres para crear otro enemigo.');
+      break;
+    }
+
+    const [filaEnemigo, colEnemigo] = posicion;
+
+    const enemigo = new Enemigo(
       game,
-      imgLadrillo,
-      fila,
-      col
+      '👾',
+      filaEnemigo,
+      colEnemigo
     );
 
-  }
-
-  // Colocar el ladrillo en el tablero.
-  game.fill(fila, col, ladrillo);
-}
-else{k-=1}
-}
-  
-
-
- let [afila, acol]=genCoordenadas()
-  globo= new Enemigo(game, '👾',afila,acol)
-  game.fill(afila, acol,globo);
-}
-function genCoordenadas() {
-  let fila, col;
-
-  while (true) {
-    fila = int(random(1, FILAS - 1));
-    col = int(random(1, COLUMNAS - 1));
-
-    if (esCeldaLibre(fila, col))
-      return [fila, col];
+    enemigos.push(enemigo);
+    game.fill(filaEnemigo, colEnemigo, enemigo);
   }
 }
+
+// Devuelve una casilla vacía o null si no hay ninguna disponible.
+function genCoordenadas(minFila = 1, minCol = 1) {
+  if (!game || !capaBombas) return null;
+
+  const libres = [];
+
+  for (let fila = Math.max(1, minFila); fila < FILAS - 1; fila++) {
+    for (let col = Math.max(1, minCol); col < COLUMNAS - 1; col++) {
+      if (esCeldaLibre(fila, col)) {
+        libres.push([fila, col]);
+      }
+    }
+  }
+
+  if (libres.length === 0) return null;
+
+  return libres[Math.floor(random(libres.length))];
+}
+
+// Intenta ubicar a los enemigos al menos a cuatro pasos del jugador.
+function genCoordenadasEnemigo() {
+  const libresSeguras = [];
+
+  for (let fila = 1; fila < FILAS - 1; fila++) {
+    for (let col = 1; col < COLUMNAS - 1; col++) {
+      const distancia =
+        Math.abs(fila - gato.row) + Math.abs(col - gato.col);
+
+      if (esCeldaLibre(fila, col) && distancia >= 4) {
+        libresSeguras.push([fila, col]);
+      }
+    }
+  }
+
+  if (libresSeguras.length > 0) {
+    return libresSeguras[
+      Math.floor(random(libresSeguras.length))
+    ];
+  }
+
+  // Si no quedan posiciones con distancia segura, utiliza cualquier casilla libre.
+  return genCoordenadas();
+}
+
 function genDireccion(fila, col) {
   const posibles = [
-  [fila - 1, col, -1, 0], // arriba
-  [fila + 1, col,  1, 0], // abajo
-  [fila, col - 1,  0, -1], // izquierda
-  [fila, col + 1,  0, 1]  // derecha
-];
-  let intentos = 0;
-  while (intentos < 20) {
-    let iCombinacion = int(random(0, 4));
-    const [fila2, col2,dirFila,dirCol] = posibles[iCombinacion];
-    if (esCeldaLibre(fila2, col2)) {
-      return [fila2, col2,dirFila,dirCol];
-    }
-    intentos++;
+    [fila - 1, col, -1, 0],
+    [fila + 1, col, 1, 0],
+    [fila, col - 1, 0, -1],
+    [fila, col + 1, 0, 1]
+  ];
+
+  const movimientosLibres = posibles.filter(([fila2, col2]) => {
+    return (
+      fila2 >= 0 && fila2 < FILAS &&
+      col2 >= 0 && col2 < COLUMNAS &&
+      esCeldaLibre(fila2, col2)
+    );
+  });
+
+  if (movimientosLibres.length === 0) {
+    return [fila, col, 0, 0];
   }
-  return [fila, col,0,0]; // Si está encerrado, se queda en su misma celda la direccion se queda en 0
+
+  return movimientosLibres[
+    Math.floor(random(movimientosLibres.length))
+  ];
 }
+
+function esCeldaLibre(row, col) {
+  if (!game || !capaBombas) return false;
+
+  if (
+    row < 0 || row >= FILAS ||
+    col < 0 || col >= COLUMNAS
+  ) {
+    return false;
+  }
+
+  return game.isEmpty(row, col) && capaBombas.isEmpty(row, col);
+}
+
+// ============================================================
+// TEMPORIZADOR, EMOJIS Y EFECTOS
+// ============================================================
+
 function actualizarTemporizador() {
   if (finalTime) return;
+
   const segundosTranscurridos = Math.floor(
     (millis() - inicioPartida) / 1000
   );
+
   tiempoRestante = Math.max(
     0,
     DURACION_PARTIDA - segundosTranscurridos
   );
+
   if (tiempoRestante === 0) {
-    tiempoRestante = 0;
     finalTime = true;
   }
 }
+
 function crearEmojiReducido(emoji, escala = 0.55) {
-  const tam = ceil(Quadrille.cellLength);
+  const tam = Math.ceil(Quadrille.cellLength);
   const pg = createGraphics(tam, tam);
+
   pg.textAlign(CENTER, CENTER);
   pg.textSize(tam * escala);
   pg.text(emoji, tam / 2, tam / 2);
+
   const img = pg.get();
   pg.remove();
+
   return img;
 }
+
 function dibujarExplosiones() {
-  for (let explosion of explosiones) {
-    for (let [fila, col] of explosion.celdas) {
+  for (const explosion of explosiones) {
+    for (const [fila, col] of explosion.celdas) {
       push();
+
       textAlign(CENTER, CENTER);
       textSize(Quadrille.cellLength * 0.7);
+
       text(
         '🔥',
         col * Quadrille.cellLength + Quadrille.cellLength / 2,
         fila * Quadrille.cellLength + HUD_H + Quadrille.cellLength / 2
       );
+
       pop();
     }
   }
+
   explosiones = explosiones.filter(
     explosion => millis() - explosion.tiempo < TIEMPO_FUEGO
   );
 }
-function esCeldaLibre(row, col) {
-  return game.isEmpty(row, col) && capaBombas.isEmpty(row, col);
-}
-function dibujarMenu() {
 
+// ============================================================
+// PROGRESIÓN DE LOS TRES NIVELES
+// ============================================================
+
+function completarNivel() {
+  if (estadoPantalla !== 'juego' || gameWon) return;
+
+  gameWon = true;
+  bombas = [];
+  explosiones = [];
+
+  if (nivelActual < TOTAL_NIVELES) {
+    nivelActual++;
+
+    inicioTransicionNivel = millis();
+
+    estadoPantalla = 'transicion';
+
+  } else {
+    estadoPantalla = 'final';
+  }
+}
+
+function dibujarTransicionNivel() {
+  background(0);
+
+  push();
+
+  fill(255);
+  noStroke();
+
+  textFont('monospace');
+  textStyle(BOLD);
+  textAlign(CENTER, CENTER);
+  textSize(42);
+
+  text(
+    `NIVEL ${nivelActual}`,
+    width / 2,
+    height / 2
+  );
+
+  pop();
+}
+
+function dibujarPantallaFinal() {
+  background(0);
+
+  push();
+
+  fill(255);
+  noStroke();
+
+  textFont('monospace');
+  textStyle(BOLD);
+  textAlign(CENTER, CENTER);
+
+  textSize(34);
+
+  text(
+    '¡FELICIDADES!',
+    width / 2,
+    height * 0.34
+  );
+
+  textSize(19);
+
+  text(
+    'COMPLETASTE LOS 3 NIVELES',
+    width / 2,
+    height * 0.45
+  );
+
+  rectMode(CENTER);
+
+  fill('#e63946');
+
+  rect(
+    width / 2,
+    height * 0.66,
+    250,
+    54,
+    8
+  );
+
+  fill(255);
+
+  textSize(18);
+
+  text(
+    'VOLVER AL MENU',
+    width / 2,
+    height * 0.66
+  );
+
+  pop();
+}
+
+function volverAlMenu() {
+  estadoPantalla = 'menu';
+
+  opcionMenu = 0;
+  mensajeMenu = '';
+  nivelActual = 1;
+  gameWon = false;
+
+  gato = null;
+  enemigos = [];
+  bombas = [];
+  explosiones = [];
+  papa = null;
+
+  game = null;
+  capaBombas = null;
+
+  ALCANCE_BOMBA = 2;
+  MAX_BOMBAS = 1;
+
+  turn = '';
+
+  resizeCanvas(BOARD_W, MENU_H, true);
+  loop();
+}
+
+// ============================================================
+// MENÚ PRINCIPAL BOMBERMIAU
+// ============================================================
+
+function dibujarMenu() {
   background('#050505');
+
+  push();
 
   const panelX = width * 0.055;
   const panelY = 16;
   const panelW = width * 0.89;
   const panelH = height * 0.66;
 
-  push();
-
   rectMode(CORNER);
+
   fill('#b00018');
   stroke('#e2bf55');
   strokeWeight(7);
+
   rect(panelX, panelY, panelW, panelH);
 
   noFill();
   stroke('#fff0b5');
   strokeWeight(2);
-  rect(panelX + 8, panelY + 8, panelW - 16, panelH - 16);
+
+  rect(
+    panelX + 8,
+    panelY + 8,
+    panelW - 16,
+    panelH - 16
+  );
 
   textFont('monospace');
   textStyle(BOLD);
@@ -567,29 +954,51 @@ function dibujarMenu() {
 
   noStroke();
   fill('#090909');
-  text('BOMBER', centroX + 6, yBomber + 8);
+
+  text(
+    'BOMBER',
+    centroX + 6,
+    yBomber + 8
+  );
 
   fill('#ffd34f');
   stroke('#a66d08');
   strokeWeight(3);
-  text('BOMBER', centroX, yBomber);
+
+  text(
+    'BOMBER',
+    centroX,
+    yBomber
+  );
 
   textSize(tamanoTitulo * 1.08);
 
   noStroke();
   fill('#090909');
-  text('MIAU', centroX + 6, yMiau + 8);
+
+  text(
+    'MIAU',
+    centroX + 6,
+    yMiau + 8
+  );
 
   fill('#ffd34f');
   stroke('#a66d08');
   strokeWeight(3);
-  text('MIAU', centroX, yMiau);
+
+  text(
+    'MIAU',
+    centroX,
+    yMiau
+  );
 
   pop();
 
-  // Opciones del menú
+  // Opciones seleccionables con teclado o mouse.
   const yInicial = height * 0.77;
   const separacion = height * 0.075;
+
+  push();
 
   textFont('monospace');
   textStyle(BOLD);
@@ -597,11 +1006,9 @@ function dibujarMenu() {
   textAlign(CENTER, CENTER);
 
   for (let i = 0; i < OPCIONES_MENU.length; i++) {
-
     const y = yInicial + i * separacion;
 
     if (i === opcionMenu) {
-
       noStroke();
       fill('#ffffff');
 
@@ -618,7 +1025,12 @@ function dibujarMenu() {
     }
 
     noStroke();
-    text(OPCIONES_MENU[i], width * 0.56, y);
+
+    text(
+      OPCIONES_MENU[i],
+      width * 0.56,
+      y
+    );
   }
 
   textStyle(NORMAL);
@@ -629,135 +1041,344 @@ function dibujarMenu() {
   const textoInferior =
     mensajeMenu || 'USA ↑ / ↓ Y ENTER PARA SELECCIONAR';
 
-  text(textoInferior, width / 2, height - 12);
+  text(
+    textoInferior,
+    width / 2,
+    height - 12
+  );
+
+  pop();
 }
 
 function activarOpcionMenu() {
   if (opcionMenu === 0) {
-    mensajeMenu = '';
-    estadoPantalla = 'juego';
-
-    resizeCanvas(BOARD_W, BOARD_H + HUD_H, true);
-
-    newRound();
-    loop();
+    iniciarCampana();
     return;
   }
 
   mensajeMenu = 'MODO EN DESARROLLO';
 }
+
+function iniciarCampana() {
+  nivelActual = 1;
+
+  ALCANCE_BOMBA = 2;
+  MAX_BOMBAS = 1;
+
+  gato = null;
+  mensajeMenu = '';
+
+  estadoPantalla = 'juego';
+
+  resizeCanvas(
+    BOARD_W,
+    BOARD_H + HUD_H,
+    true
+  );
+
+  newRound();
+  loop();
+}
+
+// ============================================================
+// DIBUJO PRINCIPAL Y ACTUALIZACIÓN DEL JUEGO
+// ============================================================
+
 function draw() {
 
+  // Pantalla del menú principal.
   if (estadoPantalla === 'menu') {
     dibujarMenu();
     return;
   }
-  background(COLOR);
-  actualizarTemporizador();
-  if (gato.vida > 0) {
-    gato.reaparecer();
-    if (globo.vida > 0 && frameCount % 10 === 0) {
-      globo.move();
+
+  // Pantalla negra de transición durante 1,5 segundos.
+  if (estadoPantalla === 'transicion') {
+
+    dibujarTransicionNivel();
+
+    if (
+      millis() - inicioTransicionNivel >=
+      TIEMPO_TRANSICION_NIVEL
+    ) {
+      estadoPantalla = 'juego';
+      newRound();
     }
-    for (let bomba of [...bombas]) {
+
+    return;
+  }
+
+  // Pantalla final después de completar el nivel 3.
+  if (estadoPantalla === 'final') {
+    dibujarPantallaFinal();
+    return;
+  }
+
+  // Pantalla de Game Over.
+  if (estadoPantalla === 'gameover') {
+    Perder();
+    return;
+  }
+
+  if (
+    estadoPantalla !== 'juego' ||
+    !gato ||
+    !game ||
+    !capaBombas
+  ) {
+    return;
+  }
+
+  background(COLOR);
+
+  actualizarTemporizador();
+
+  if (finalTime) {
+    turn = '⏰ TIEMPO AGOTADO';
+    estadoPantalla = 'gameover';
+    Perder();
+    return;
+  }
+
+  if (gato.vida > 0) {
+
+    gato.reaparecer();
+
+    // Todos los enemigos se mueven en el mismo ciclo.
+    if (frameCount % 10 === 0) {
+
+      for (const enemigo of enemigos) {
+
+        if (enemigo.vida > 0) {
+          enemigo.move();
+        }
+      }
+    }
+
+    // Actualizar las bombas sin modificar el arreglo mientras se recorre.
+    for (const bomba of [...bombas]) {
       bomba.update();
     }
   }
-  // Capa 1 (fondo): cuadrícula y bombas sin explotar
-  drawQuadrille(capaBombas, { y: HUD_H, outline:COLOR, outlineWeight: 2 });
-  // Capa 2 (intermedia): fuego de las explosiones
-  dibujarExplosiones();
-  // Capa 3 (frente): muros, gato y enemigo por encima del fuego 
-  drawQuadrille(game, { y: HUD_H, outline: 'rgba(0, 0, 0, 0)', outlineWeight : 0 });
-const direccion = direccionPresionada();
 
-if (direccion && !gato.reapareciendo) {
-
-  const intervalo =
-    gato.intervaloMovimiento ?? VELOCIDAD_NORMAL_MS;
-
-  const ahora = millis();
-
-  if (ahora - ultimoMovimientoJugador >= intervalo) {
-
-    gato.move(
-      direccion[0],
-      direccion[1]
-    );
-
-    ultimoMovimientoJugador = ahora;
+  // Si el jugador pierde su última vida, mostrar Game Over.
+  if (gato.vida <= 0) {
+    estadoPantalla = 'gameover';
+    Perder();
+    return;
   }
-}
+
+  // Capa 1: bombas.
+  drawQuadrille(capaBombas, {
+    y: HUD_H,
+    outline: COLOR,
+    outlineWeight: 2
+  });
+
+  // Capa 2: llamas de las explosiones.
+  dibujarExplosiones();
+
+  // Capa 3: muros, ladrillos, jugador y enemigos.
+  drawQuadrille(game, {
+    y: HUD_H,
+    outline: 'rgba(0, 0, 0, 0)',
+    outlineWeight: 0
+  });
+
+  // Movimiento del jugador.
+  const direccion = direccionPresionada();
+
+  if (direccion && !gato.reapareciendo && !gameWon) {
+
+    const intervalo =
+      gato.intervaloMovimiento ?? VELOCIDAD_NORMAL_MS;
+
+    const ahora = millis();
+
+    if (ahora - ultimoMovimientoJugador >= intervalo) {
+
+      gato.move(
+        direccion[0],
+        direccion[1]
+      );
+
+      ultimoMovimientoJugador = ahora;
+    }
+  }
+
+  // Si el jugador entró por una puerta, la transición se dibujará
+  // en el siguiente frame.
+  if (estadoPantalla !== 'juego') return;
+
   status();
-  if (gameWon || gato.vida <= 0) {
-    if (gato.vida <= 0) {
-   Perder(); // muestra menu game over
-  noLoop();
-    } 
 }
-}
-// The board answers the question, so the status line just reads it off.
+
+// ============================================================
+// HUD
+// ============================================================
+
 function status() {
   push();
+
   noStroke();
-  textSize(14);
   fill('#dcdcee');
+
   rect(0, 0, width, HUD_H);
-  
+
   fill('#123047');
-  textSize(15);
+  textFont('monospace');
+  textSize(13);
+  textAlign(CENTER, CENTER);
+
   const textoEstado = gato && gato.vida > 0
-    ? ` ${'❤️'.repeat(gato.vida)}`
+    ? '❤️'.repeat(gato.vida)
     : turn;
-  text(textoEstado, width /4, HUD_H / 2);
+
   text(
-  `     Bloques destruidos: ${contador}`,
-  width / 1.7,
-  HUD_H / 2
-);
+    textoEstado,
+    width * 0.16,
+    HUD_H / 2
+  );
+
   text(
-  `          TIME ${tiempoRestante}`,
-  width / 2.8,
-  HUD_H / 2
-);
+    `Bloques: ${contador}`,
+    width * 0.51,
+    HUD_H / 2
+  );
+
+  text(
+    `TIME ${tiempoRestante}`,
+    width * 0.84,
+    HUD_H / 2
+  );
+
   pop();
 }
-function mousePressed() {  if (gato && gato.vida <= 0) {  ResetBoton(); }}
-// clic para reiniciar al perder
 
-function keyPressed() {
+// ============================================================
+// CONTROLES DE MOUSE Y TECLADO
+// ============================================================
+
+function mousePressed() {
+
   if (estadoPantalla === 'menu') {
 
-  if (keyCode === UP_ARROW || key === 'w' || key === 'W') {
-    opcionMenu =
-      (opcionMenu - 1 + OPCIONES_MENU.length)
-      % OPCIONES_MENU.length;
+    const yInicial = height * 0.77;
+    const separacion = height * 0.075;
 
-    mensajeMenu = '';
-    return false;
+    for (let i = 0; i < OPCIONES_MENU.length; i++) {
+
+      const y = yInicial + i * separacion;
+
+      if (
+        mouseX >= width * 0.25 &&
+        mouseX <= width * 0.85 &&
+        mouseY >= y - 18 &&
+        mouseY <= y + 18
+      ) {
+        opcionMenu = i;
+        activarOpcionMenu();
+        return;
+      }
+    }
+
+    return;
   }
 
-  if (keyCode === DOWN_ARROW || key === 's' || key === 'S') {
-    opcionMenu =
-      (opcionMenu + 1) % OPCIONES_MENU.length;
-
-    mensajeMenu = '';
-    return false;
+  if (estadoPantalla === 'gameover') {
+    ResetBoton();
+    return;
   }
 
-  if (keyCode === ENTER || key === ' ') {
-    activarOpcionMenu();
-    return false;
-  }
+  if (estadoPantalla === 'final') {
 
-  return false;
+    const bx = width / 2;
+    const by = height * 0.66;
+
+    if (
+      mouseX >= bx - 125 &&
+      mouseX <= bx + 125 &&
+      mouseY >= by - 27 &&
+      mouseY <= by + 27
+    ) {
+      volverAlMenu();
+    }
+  }
 }
+
+function keyPressed() {
+
+  // Controles del menú.
+  if (estadoPantalla === 'menu') {
+
+    if (
+      keyCode === UP_ARROW ||
+      key === 'w' ||
+      key === 'W'
+    ) {
+      opcionMenu =
+        (opcionMenu - 1 + OPCIONES_MENU.length) %
+        OPCIONES_MENU.length;
+
+      mensajeMenu = '';
+      return false;
+    }
+
+    if (
+      keyCode === DOWN_ARROW ||
+      key === 's' ||
+      key === 'S'
+    ) {
+      opcionMenu =
+        (opcionMenu + 1) % OPCIONES_MENU.length;
+
+      mensajeMenu = '';
+      return false;
+    }
+
+    if (keyCode === ENTER || key === ' ') {
+      activarOpcionMenu();
+      return false;
+    }
+
+    return false;
+  }
+
+  // Regresar al menú al finalizar la campaña.
+  if (estadoPantalla === 'final') {
+
+    if (keyCode === ENTER || key === ' ') {
+      volverAlMenu();
+      return false;
+    }
+
+    return false;
+  }
+
+  // Reiniciar la campaña después de Game Over.
+  if (estadoPantalla === 'gameover') {
+
+    if (keyCode === ENTER || key === ' ') {
+      reiniciarCampana();
+      return false;
+    }
+
+    return false;
+  }
+
+  // Durante la transición no se reciben controles de juego.
+  if (estadoPantalla !== 'juego') {
+    return false;
+  }
+
   if (
     !gato ||
     gato.vida <= 0 ||
     gato.reapareciendo ||
     gameWon
-  ) return;
+  ) {
+    return false;
+  }
 
   // Barra espaciadora: colocar bombas.
   if (key === ' ') {
@@ -782,44 +1403,126 @@ function keyPressed() {
 
     return false;
   }
+
+  // Evita que las flechas o WASD desplacen la página del navegador.
+  if (
+    keyCode === UP_ARROW ||
+    keyCode === DOWN_ARROW ||
+    keyCode === LEFT_ARROW ||
+    keyCode === RIGHT_ARROW ||
+    key === 'w' || key === 'W' ||
+    key === 'a' || key === 'A' ||
+    key === 's' || key === 'S' ||
+    key === 'd' || key === 'D'
+  ) {
+    return false;
+  }
 }
+
 function direccionPresionada() {
-  if (keyIsDown(UP_ARROW) || keyIsDown(87))
+
+  if (keyIsDown(UP_ARROW) || keyIsDown(87)) {
     return [-1, 0];
+  }
 
-  if (keyIsDown(DOWN_ARROW) || keyIsDown(83))
+  if (keyIsDown(DOWN_ARROW) || keyIsDown(83)) {
     return [1, 0];
+  }
 
-  if (keyIsDown(LEFT_ARROW) || keyIsDown(65))
+  if (keyIsDown(LEFT_ARROW) || keyIsDown(65)) {
     return [0, -1];
+  }
 
-  if (keyIsDown(RIGHT_ARROW) || keyIsDown(68))
+  if (keyIsDown(RIGHT_ARROW) || keyIsDown(68)) {
     return [0, 1];
+  }
 
   return null;
 }
 
-function Perder() { // menu de game over
+// ============================================================
+// GAME OVER Y REINICIO
+// ============================================================
+
+function Perder() {
+
   push();
-  fill(0, 160);
- rect(0, HUD_H, BOARD_W, BOARD_H);
+
+  noStroke();
+
+  fill(0, 185);
+  rect(0, HUD_H, width, BOARD_H);
+
   fill(255);
+
+  textFont('monospace');
+  textStyle(BOLD);
+  textAlign(CENTER, CENTER);
   textSize(36);
-  text('GAME OVER', width / 2, HUD_H + BOARD_H / 2 - 40);
+
+  text(
+    'GAME OVER',
+    width / 2,
+    HUD_H + BOARD_H / 2 - 40
+  );
+
   rectMode(CENTER);
-   fill('#e63946');
-  rect(width / 2, HUD_H + BOARD_H / 2 + 25, 180, 50, 8);
+
+  fill('#e63946');
+
+  rect(
+    width / 2,
+    HUD_H + BOARD_H / 2 + 25,
+    190,
+    50,
+    8
+  );
+
   fill(255);
-  textSize(20);
-  text('REINICIAR', width / 2, HUD_H + BOARD_H / 2 + 25);
+  textSize(18);
+
+  text(
+    'REINICIAR',
+    width / 2,
+    HUD_H + BOARD_H / 2 + 25
+  );
+
   pop();
 }
 
-function ResetBoton() { // reiniciar
+function reiniciarCampana() {
+
+  nivelActual = 1;
+
+  ALCANCE_BOMBA = 2;
+  MAX_BOMBAS = 1;
+
+  gato = null;
+
+  estadoPantalla = 'juego';
+  turn = '';
+
+  resizeCanvas(
+    BOARD_W,
+    BOARD_H + HUD_H,
+    true
+  );
+
+  newRound();
+  loop();
+}
+
+function ResetBoton() {
+
   const bx = width / 2;
- const by = HUD_H + BOARD_H / 2 + 25;
-  if (mouseX >= bx - 90 && mouseX <= bx + 90 && mouseY >= by - 25 && mouseY <= by + 25) {
-   newRound();
-    loop();
+  const by = HUD_H + BOARD_H / 2 + 25;
+
+  if (
+    mouseX >= bx - 95 &&
+    mouseX <= bx + 95 &&
+    mouseY >= by - 25 &&
+    mouseY <= by + 25
+  ) {
+    reiniciarCampana();
   }
 }
