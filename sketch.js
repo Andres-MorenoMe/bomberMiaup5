@@ -222,7 +222,7 @@ class Jugador extends Personaje {
     this.vida--;
     this.display = this.spriteCalavera;  
     if (this.vida <= 0) {
-      turn = '💀 Game Over - Sin vidas';
+      turn = '💀 Game Over ';
       return;
     }
     this.reapareciendo = true;// Se queda en su celda actual 2 segundos antes de reaparecer
@@ -590,33 +590,37 @@ function status() {
 }
 function mousePressed() {  }
 function keyPressed() {
-  let direccion;
-  if (!gato || gato.vida <= 0 || gato.reapareciendo) return;
+
+  if (
+    !gato ||
+    gato.vida <= 0 ||
+    gato.reapareciendo ||
+    gameWon
+  ) return;
+
+  // Barra espaciadora: colocar bombas.
   if (key === ' ') {
-  if (bombas.length < MAX_BOMBAS) {
-    const [row, col] = gato.locate();
-    if (capaBombas.isEmpty(row, col)) {
-      papa = new Bomba(capaBombas, '💣', row, col);
-      capaBombas.fill(row, col, papa);
-      bombas.push(papa);
+
+    if (bombas.length < MAX_BOMBAS) {
+
+      const [row, col] = gato.locate();
+
+      if (capaBombas.isEmpty(row, col)) {
+
+        papa = new Bomba(
+          capaBombas,
+          '💣',
+          row,
+          col
+        );
+
+        capaBombas.fill(row, col, papa);
+        bombas.push(papa);
+      }
     }
+
+    return false;
   }
-  return false;
-  }
-  else if (keyCode === UP_ARROW || key === 'ArrowUp' || key === 'w' || key === 'W') {
-    direccion = [-1, 0];
-  } else if (keyCode === DOWN_ARROW || key === 'ArrowDown' || key === 's' || key === 'S') {
-    direccion = [1, 0];
-  } else if (keyCode === LEFT_ARROW || key === 'ArrowLeft' || key === 'a' || key === 'A') {
-    direccion = [0, -1];
-  } else if (keyCode === RIGHT_ARROW || key === 'ArrowRight' || key === 'd' || key === 'D') {
-    direccion = [0, 1];
-  }
-  if (direccion && gato) {
-  const [dirFila, dirCol] = direccion;
-  gato.move(dirFila, dirCol);
-  return false;
-}
 }
 function direccionPresionada() {
   if (keyIsDown(UP_ARROW) || keyIsDown(87))
