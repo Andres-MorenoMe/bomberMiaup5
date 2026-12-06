@@ -1,5 +1,5 @@
 'use strict';
-const n=2.3;
+const n=1.3;
 const FILAS = 11;     // filas del tablero (alto)
 const COLUMNAS = 16;  // columnas del tablero (ancho)
 const TAM_CELDA = Math.round(32 * n)
@@ -16,6 +16,7 @@ let turn ='';
 let contador=0;
 let imgGato;
 let imgBloque;
+let imgLadrillo;
 let numLadrillos=30;
 let bombas = []; //  variables que usan las bombas
 let explosiones = [];
@@ -218,9 +219,10 @@ async function setup() {
   createCanvas(BOARD_W, BOARD_H + HUD_H);
   textAlign(CENTER, CENTER);
   
-  [imgGato, imgBloque] = await Promise.all([
+  [imgGato, imgBloque, imgLadrillo] = await Promise.all([
   cargarImagen('./Jugador1Frontal.png'),
-  cargarImagen('./bloque.png')
+  cargarImagen('./bloque.png'),
+    cargarImagen('./ladrillos3.png')
   ]);
   frameRate(60);
   newRound();
@@ -251,7 +253,7 @@ function newRound() {
   for (let k = 0; k < numLadrillos; k++) {
     let[j,i]=genCoordenadas()
    if(i>=2&&j>=2){
-    const ladrillo=new Brick(game, '🧱',j,i);  
+    const ladrillo=new Brick(game, imgLadrillo,j,i);  
         game.fill(j, i,ladrillo);
    }
   }
