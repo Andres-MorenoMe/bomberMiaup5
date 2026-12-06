@@ -559,7 +559,10 @@ if (direccion && !gato.reapareciendo) {
 }
   status();
   if (gameWon || gato.vida <= 0) {
+    if (gato.vida <= 0) {
+   Perder(); // muestra menu game over
   noLoop();
+}
 }
 }
 // The board answers the question, so the status line just reads it off.
@@ -588,7 +591,11 @@ function status() {
 );
   pop();
 }
-function mousePressed() {  }
+function mousePressed() {
+  if (gato && gato.vida <= 0) { // clic para reiniciar al perder
+  ResetBoton();
+  }
+}
 function keyPressed() {
 
   if (
@@ -637,3 +644,29 @@ function direccionPresionada() {
 
   return null;
 }
+
+function Perder() { // menu de game over
+  push();
+  fill(0, 160);
+ rect(0, HUD_H, BOARD_W, BOARD_H);
+  fill(255);
+  textSize(36);
+  text('GAME OVER', width / 2, HUD_H + BOARD_H / 2 - 40);
+  rectMode(CENTER);
+   fill('#e63946');
+  rect(width / 2, HUD_H + BOARD_H / 2 + 25, 180, 50, 8);
+  fill(255);
+  textSize(20);
+  text('REINICIAR', width / 2, HUD_H + BOARD_H / 2 + 25);
+  pop();
+}
+
+function ResetBoton() { // reiniciar
+  const bx = width / 2;
+ const by = HUD_H + BOARD_H / 2 + 25;
+  if (mouseX >= bx - 90 && mouseX <= bx + 90 && mouseY >= by - 25 && mouseY <= by + 25) {
+   newRound();
+    loop();
+  }
+}
+
