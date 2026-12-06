@@ -16,6 +16,7 @@ let turn ='';
 let contador=0;
 let imgGato;
 let imgBloque;
+let numLadrillos=30;
 let bombas = []; //  variables que usan las bombas
 let explosiones = [];
 const TIEMPO_BOMBA = 1200;// lo que demora la bomba en explotar en milisegundos
@@ -27,6 +28,17 @@ class Entity {
   constructor(board, emoji) {
     this.board = board;
     this.display = emoji;
+  }
+}
+class Brick extends Entity {
+  constructor(board, emoji, row, col) {
+  super(board,emoji);
+  this.row = row;
+  this.col = col;
+  }
+  destruir(){
+  contador++;
+  this.board.clear(this.row, this.col);//se borra a si mismo  
   }
 }
 class Bomba extends Entity {
@@ -53,7 +65,7 @@ class Bomba extends Entity {
       let fila = this.row + df * i;
       let col = this.col + dc * i;
       let contenido = game.read(fila, col);
-      if (contenido && !(contenido instanceof Personaje)) {
+      if (contenido && !(contenido instanceof Personaje)&& !(contenido instanceof Brick)) {
         break;
       }
       celdasFuego.push([fila, col]);
@@ -70,11 +82,12 @@ class Bomba extends Entity {
   }
 }
 afectar(fila, col, afectados) {
-  let personaje = game.read(fila, col);
-  if (personaje instanceof Personaje && !afectados.has(personaje)) {
-    afectados.add(personaje);
-    personaje.recibirDanio();
-  }
+  let detectado = game.read(fila, col);
+  if(detectado instanceof Brick) detectado.destruir();
+  if (detectado instanceof Personaje && !afectados.has(detectado)) {
+    afectados.add(detectado);
+    detectado.recibirDanio();
+  } 
   let otraBomba = capaBombas.read(fila, col);
   if (otraBomba instanceof Bomba && otraBomba !== this) {
     otraBomba.explotar();
@@ -222,16 +235,28 @@ function newRound() {
   turn = '';
   // Muros horizontales (recorren las columnas: 0 a 14)
   for (let i = 0; i < COLUMNAS; i++) {
-    const muro1 =new Entity(game, imgBloque);
-    game.fill(0, i, muro1);
-    game.fill(FILAS-1, i, muro1);
-  }
-   // Muro vertical (recorre las filas: 0 a 12)
+    const muro=new Entity(game, imgBloque);
+   
+    // Muro vertical (recorre las filas: 0 a 12)
   for (let j = 0; j < FILAS; j++) {
-    const muro2= new Entity(game, imgBloque)
-    game.fill(j, 0,muro2);
-    game.fill(j, COLUMNAS-1,muro2);
+    game.fill(j, 0,muro);
+    game.fill(j, COLUMNAS-1,muro);
+    if(i%2==0&&j%2==0) game.fill(j, i,muro);//genera los cuadrados intermedios
+  
+      
+    }
+    game.fill(0, i, muro);
+    game.fill(FILAS-1, i, muro);
   }
+  for (let k = 0; k < numLadrillos; k++) {
+    let[j,i]=genCoordenadas()
+   if(i>=2&&j>=2){
+    const ladrillo=new Brick(game, '🧱',j,i);  
+        game.fill(j, i,ladrillo);
+   }
+  }
+  
+  
 gato = new Jugador(game, imgGato, 1, 1);// el jugador 1 aparece siempre ne la esquina superior izquierda
 game.fill(1, 1, gato);
 
@@ -314,8 +339,8 @@ function draw() {
   drawQuadrille(capaBombas, { y: HUD_H, outline:COLOR, outlineWeight: 2 });
   // Capa 2 (intermedia): fuego de las explosiones
   dibujarExplosiones();
-  // Capa 3 (frente): muros, gato y enemigo por encima del fuego
-  drawQuadrille(game, { y: HUD_H, outline: 'rgba(0, 0, 0, 0)', outlineWeight: 0 });
+  // Capa 3 (frente): muros, gato y enemigo por encima del fuego 
+  drawQuadrille(game, { y: HUD_H, outline: 'rgba(0, 0, 0, 0)', outlineWeight : 0 });
   status();
   if (gato.vida <= 0) {
     noLoop();
@@ -330,7 +355,12 @@ function status() {
   const textoEstado = gato && gato.vida > 0
     ? `Vidas: ${'❤️'.repeat(gato.vida)}`
     : turn;
-  text(textoEstado, width /2, HUD_H / 2);
+  text(textoEstado, width /3, HUD_H / 2);
+  text(
+  `${gato.vida}     Bloques destruidos: ${contador}`,
+  width / 2,
+  HUD_H / 2
+);
   pop();
 }
 function mousePressed() {  }
