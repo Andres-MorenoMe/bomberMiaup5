@@ -1,7 +1,7 @@
 'use strict';
 const n=1.3;
 const FILAS = 11;     // filas del tablero (alto)
-const COLUMNAS = 16;  // columnas del tablero (ancho)
+const COLUMNAS = 17;  // columnas del tablero (ancho)
 const TAM_CELDA = Math.round(32 * n)
 const BOARD_W = TAM_CELDA*COLUMNAS;
 const BOARD_H = TAM_CELDA*FILAS;// board side, in pixels
@@ -14,7 +14,7 @@ let globo;
 let papa;
 let turn ='';
 let contador=0;
-let imgGato;
+let imgGato; //imagenes importadas
 let imgBloque;
 let imgLadrillo;
 let numLadrillos=30;
@@ -25,6 +25,10 @@ const TIEMPO_CALAVERA = 2000; //el tiempo que se mantiene la calavera en pantall
 const TIEMPO_FUEGO = 250;//el tiempo que se mantiene el feugo en pantalla en ms
 const ALCANCE_BOMBA = 2;
 const MAX_BOMBAS = 3;
+const DURACION_PARTIDA = 200;//constantes de tiempo
+let inicioPartida = 0;
+let tiempoRestante = DURACION_PARTIDA;
+let finalTime = false;
 class Entity {
   constructor(board, emoji) {
     this.board = board;
@@ -36,11 +40,16 @@ class Brick extends Entity {
   super(board,emoji);
   this.row = row;
   this.col = col;
+  this.destruido = false;
   }
-  destruir(){
-  contador++;
-  this.board.clear(this.row, this.col);//se borra a si mismo  
+  destruir() {
+  if (this.destruido) return;
+  if (this.board.read(this.row, this.col) === this) {
+    this.board.clear(this.row, this.col);
+    contador++;
   }
+  this.destruido = true;
+}
 }
 class Bomba extends Entity {
   constructor(board, emoji, row, col) {
@@ -61,17 +70,27 @@ class Bomba extends Entity {
   this.board.clear(this.row, this.col);
   let celdasFuego = [[this.row, this.col]];
   const direcciones = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-  for (let [df, dc] of direcciones) {
-    for (let i = 1; i <= ALCANCE_BOMBA; i++) {
-      let fila = this.row + df * i;
-      let col = this.col + dc * i;
-      let contenido = game.read(fila, col);
-      if (contenido && !(contenido instanceof Personaje)&& !(contenido instanceof Brick)) {
-        break;
-      }
-      celdasFuego.push([fila, col]);
+ for (let [df, dc] of direcciones) {
+  for (let i = 1; i <= ALCANCE_BOMBA; i++) {
+    const fila = this.row + df * i;
+    const col = this.col + dc * i;
+    if (
+      fila < 0 || fila >= FILAS ||    // Evitar salir de los límites del tablero.
+      col < 0 || col >= COLUMNAS
+    ) {
+      break;
     }
+    const contenido = game.read(fila, col);
+    if (contenido instanceof Brick) {    // Si encuentra un ladrillo, lo alcanza y se detiene.
+      celdasFuego.push([fila, col]);
+      break;
+    }
+    if (contenido && !(contenido instanceof Personaje)) { // Los muros detienen la explosión.
+      break;
+    }
+    celdasFuego.push([fila, col]);// Casillas vacías y personajes.
   }
+}
   const afectados = new Set();
   for (let [fila, col] of celdasFuego) {
     this.afectar(fila, col, afectados);
@@ -232,6 +251,10 @@ function newRound() {
   Quadrille.cellLength = (BOARD_W/COLUMNAS);    // scale the cells to fit the canvas
   capaBombas = createQuadrille(COLUMNAS, FILAS);
   game = createQuadrille(COLUMNAS, FILAS);
+  contador = 0;// configuracion del tiempo
+  inicioPartida = millis();
+  tiempoRestante = DURACION_PARTIDA;
+  finalTime = false;
    bombas = [];
   explosiones = [];
   turn = '';
@@ -295,6 +318,20 @@ function genDireccion(fila, col) {
   }
   return [fila, col,0,0]; // Si está encerrado, se queda en su misma celda la direccion se queda en 0
 }
+function actualizarTemporizador() {
+  if (finalTime) return;
+  const segundosTranscurridos = Math.floor(
+    (millis() - inicioPartida) / 1000
+  );
+  tiempoRestante = Math.max(
+    0,
+    DURACION_PARTIDA - segundosTranscurridos
+  );
+  if (tiempoRestante === 0) {
+    tiempoRestante = 0;
+    finalTime = true;
+  }
+}
 function crearEmojiReducido(emoji, escala = 0.55) {
   const tam = ceil(Quadrille.cellLength);
   const pg = createGraphics(tam, tam);
@@ -328,6 +365,7 @@ function esCeldaLibre(row, col) {
 }
 function draw() {
   background(COLOR);
+   actualizarTemporizador();
   if (gato.vida > 0) {
     gato.reaparecer();
     if (globo.vida > 0 && frameCount % 10 === 0) {
@@ -352,15 +390,24 @@ function draw() {
 function status() {
   push();
   noStroke();
-  fill('#6b705c');
   textSize(14);
+  fill('#dcdcee');
+  rect(0, 0, width, HUD_H);
+  
+  fill('#123047');
+  textSize(15);
   const textoEstado = gato && gato.vida > 0
-    ? `Vidas: ${'❤️'.repeat(gato.vida)}`
+    ? ` ${'❤️'.repeat(gato.vida)}`
     : turn;
-  text(textoEstado, width /3, HUD_H / 2);
+  text(textoEstado, width /4, HUD_H / 2);
   text(
-  `${gato.vida}     Bloques destruidos: ${contador}`,
-  width / 2,
+  `     Bloques destruidos: ${contador}`,
+  width / 1.7,
+  HUD_H / 2
+);
+  text(
+  `          TIME ${tiempoRestante}`,
+  width / 2.8,
   HUD_H / 2
 );
   pop();
