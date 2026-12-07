@@ -27,6 +27,7 @@ const TIEMPO_FUEGO = 250;
 const TIEMPO_TRANSICION_NIVEL = 1500;
 const TOTAL_NIVELES = 3;
 const NUM_LADRILLOS = 30;
+const NUM_POWERUPS_DUELO = 5;
 
 // Coordenadas iniciales.
 const INICIO_JUGADOR1 = { fila: 1, col: 1 };
@@ -74,6 +75,14 @@ let inicioTransicionNivel = 0;
 let inicioPartida = 0;
 let tiempoRestante = DURACION_PARTIDA;
 let finalTime = false;
+
+// Resultado del modo 1 VS 1.
+let ganadorDuelo = null; // 1, 2 o 0 si hay empate.
+let resultadoDueloPendiente = false;
+
+function esModoDosJugadores() {
+  return modoJuego === 'dupla' || modoJuego === '1vs1';
+}
 
 // ============================================================
 // CLASES
@@ -741,7 +750,7 @@ function newRound() {
 
   gato2 = null;
 
-  if (modoJuego === 'dupla') {
+  if (esModoDosJugadores()) {
 
     gato2 = new Jugador(
       game,
@@ -778,7 +787,7 @@ function newRound() {
   // ZONAS DE SEGURIDAD DE APARICIÓN
   // ----------------------------------------------------------
 
-  const posicionesInicio = modoJuego === 'dupla'
+  const posicionesInicio = esModoDosJugadores()
     ? [
         INICIO_JUGADOR1,
         INICIO_JUGADOR2
@@ -848,22 +857,39 @@ function newRound() {
     'petardo'
   ];
 
-  const tipoPowerUp = random(tiposPowerUp);
-
-  const indicePowerUp = cantidadLadrillos > 0
-    ? Math.floor(random(cantidadLadrillos))
-    : -1;
-
+  // En 1 VS 1 se esconden exactamente cinco potenciadores y no se crea puerta.
+  // En Solo y Dupla se conserva un potenciador y una puerta por nivel.
+  const indicesPowerUps = new Set();
   let indicePuerta = -1;
 
-  if (cantidadLadrillos > 1) {
-
-    indicePuerta = Math.floor(
-      random(cantidadLadrillos - 1)
+  if (modoJuego === '1vs1') {
+    const cantidadPowerUps = Math.min(
+      NUM_POWERUPS_DUELO,
+      cantidadLadrillos
     );
 
-    if (indicePuerta >= indicePowerUp) {
-      indicePuerta++;
+    while (indicesPowerUps.size < cantidadPowerUps) {
+      indicesPowerUps.add(
+        Math.floor(random(cantidadLadrillos))
+      );
+    }
+  } else {
+    const indicePowerUp = cantidadLadrillos > 0
+      ? Math.floor(random(cantidadLadrillos))
+      : -1;
+
+    if (indicePowerUp >= 0) {
+      indicesPowerUps.add(indicePowerUp);
+    }
+
+    if (cantidadLadrillos > 1) {
+      indicePuerta = Math.floor(
+        random(cantidadLadrillos - 1)
+      );
+
+      if (indicePuerta >= indicePowerUp) {
+        indicePuerta++;
+      }
     }
   }
 
@@ -872,13 +898,11 @@ function newRound() {
   // ----------------------------------------------------------
 
   for (let k = 0; k < cantidadLadrillos; k++) {
-
     const [fila, col] = posicionesLadrillos[k];
-
     let ladrillo;
 
-    if (k === indicePowerUp) {
-
+    if (indicesPowerUps.has(k)) {
+      const tipoPowerUp = random(tiposPowerUp);
       const recompensa = new PowerUp(
         game,
         tipoPowerUp,
@@ -893,9 +917,7 @@ function newRound() {
         col,
         recompensa
       );
-
     } else if (k === indicePuerta) {
-
       const recompensa = new Door(
         game,
         fila,
@@ -909,9 +931,7 @@ function newRound() {
         col,
         recompensa
       );
-
     } else {
-
       ladrillo = new Brick(
         game,
         imgLadrillo,
@@ -920,18 +940,18 @@ function newRound() {
       );
     }
 
-    game.fill(
-      fila,
-      col,
-      ladrillo
-    );
+    game.fill(fila, col, ladrillo);
   }
 
   // ----------------------------------------------------------
   // ENEMIGOS SEGÚN EL NIVEL
   // ----------------------------------------------------------
 
-  for (let i = 0; i < nivelActual; i++) {
+  const cantidadEnemigos = modoJuego === '1vs1'
+    ? 1
+    : nivelActual;
+
+  for (let i = 0; i < cantidadEnemigos; i++) {
 
     const posicion = genCoordenadasEnemigo();
 
@@ -1126,6 +1146,9 @@ function esCeldaLibre(row, col) {
 
 function actualizarTemporizador() {
 
+  // El duelo termina por eliminación, no por tiempo.
+  if (modoJuego === '1vs1') return;
+
   if (finalTime) return;
 
   const segundosTranscurridos = Math.floor(
@@ -1270,6 +1293,14 @@ function activarGameOver(jugadorQueMurio) {
     return;
   }
 
+  // En 1 VS 1 no se muestra Game Over al primer jugador eliminado.
+  // Se espera a terminar la actualización del frame para comprobar
+  // si el otro también fue eliminado por la misma explosión.
+  if (modoJuego === '1vs1') {
+    resultadoDueloPendiente = true;
+    return;
+  }
+
   turn = jugadorQueMurio
     ? `${jugadorQueMurio.nombre} SE QUEDÓ SIN VIDAS`
     : 'GAME OVER';
@@ -1280,6 +1311,40 @@ function activarGameOver(jugadorQueMurio) {
   explosiones = [];
 
   estadoPantalla = 'gameover';
+}
+
+function resolverResultadoDuelo() {
+  if (
+    modoJuego !== '1vs1' ||
+    !resultadoDueloPendiente ||
+    estadoPantalla !== 'juego'
+  ) {
+    return;
+  }
+
+  const jugadoresVivos = jugadores.filter(
+    jugador => jugador && jugador.vida > 0
+  );
+
+  if (jugadoresVivos.length === 1) {
+    ganadorDuelo = jugadoresVivos[0].id;
+    turn = `JUGADOR ${ganadorDuelo} ES EL ÚLTIMO EN PIE`;
+  } else if (jugadoresVivos.length === 0) {
+    // Empate si ambos pierden su última vida en el mismo frame.
+    ganadorDuelo = 0;
+    turn = 'EMPATE: AMBOS JUGADORES ELIMINADOS';
+  } else {
+    // Protección ante una llamada redundante si ambos siguen vivos.
+    resultadoDueloPendiente = false;
+    return;
+  }
+
+  gameWon = true;
+  bombas = [];
+  explosiones = [];
+  teclasPresionadas.clear();
+  resultadoDueloPendiente = false;
+  estadoPantalla = 'final';
 }
 
 // ============================================================
@@ -1324,39 +1389,47 @@ function dibujarPantallaFinal() {
   push();
 
   fill(255);
-
   noStroke();
-
   textFont('monospace');
-
   textStyle(BOLD);
-
   textAlign(CENTER, CENTER);
 
-  textSize(34);
+  if (modoJuego === '1vs1') {
+    if (ganadorDuelo === 0) {
+      textSize(34);
+      text('¡EMPATE!', width / 2, height * 0.34);
+      textSize(18);
+      text('AMBOS JUGADORES FUERON ELIMINADOS', width / 2, height * 0.45);
+    } else {
+      textSize(34);
+      text('¡VICTORIA!', width / 2, height * 0.34);
+      textSize(22);
+      text(`GANADOR: JUGADOR ${ganadorDuelo}`, width / 2, height * 0.45);
+      textSize(14);
+      text('EL ÚLTIMO JUGADOR EN PIE GANA', width / 2, height * 0.52);
+    }
+  } else {
+    textSize(34);
+    text(
+      modoJuego === 'dupla'
+        ? '¡EQUIPO VICTORIOSO!'
+        : '¡FELICIDADES!',
+      width / 2,
+      height * 0.34
+    );
 
-  text(
-    modoJuego === 'dupla'
-      ? '¡EQUIPO VICTORIOSO!'
-      : '¡FELICIDADES!',
-    width / 2,
-    height * 0.34
-  );
-
-  textSize(19);
-
-  text(
-    modoJuego === 'dupla'
-      ? 'AMBOS COMPLETARON LOS 3 NIVELES'
-      : 'COMPLETASTE LOS 3 NIVELES',
-    width / 2,
-    height * 0.45
-  );
+    textSize(19);
+    text(
+      modoJuego === 'dupla'
+        ? 'AMBOS COMPLETARON LOS 3 NIVELES'
+        : 'COMPLETASTE LOS 3 NIVELES',
+      width / 2,
+      height * 0.45
+    );
+  }
 
   rectMode(CENTER);
-
   fill('#e63946');
-
   rect(
     width / 2,
     height * 0.66,
@@ -1366,9 +1439,7 @@ function dibujarPantallaFinal() {
   );
 
   fill(255);
-
   textSize(18);
-
   text(
     'VOLVER AL MENU',
     width / 2,
@@ -1397,6 +1468,8 @@ function volverAlMenu() {
   nivelActual = 1;
 
   gameWon = false;
+  ganadorDuelo = null;
+  resultadoDueloPendiente = false;
 
   game = null;
   capaBombas = null;
@@ -1626,7 +1699,12 @@ function activarOpcionMenu() {
     return;
   }
 
-  mensajeMenu = 'MODO 1 VS 1 EN DESARROLLO';
+  if (opcionMenu === 2) {
+
+    iniciarCampana('1vs1');
+
+    return;
+  }
 }
 
 // ============================================================
@@ -1653,6 +1731,8 @@ function iniciarCampana(modo) {
   explosiones = [];
 
   gameWon = false;
+  ganadorDuelo = null;
+  resultadoDueloPendiente = false;
 
   mensajeMenu = '';
 
@@ -1899,7 +1979,7 @@ function guardarDireccionPendiente(tecla) {
 
   if (!direccion) return;
 
-  if (modoJuego === 'dupla') {
+  if (esModoDosJugadores()) {
 
     if (
       ['w', 'a', 's', 'd'].includes(tecla) &&
@@ -1988,8 +2068,8 @@ function actualizarMovimientoJugadores() {
     leerDireccionJugador1()
   );
 
-  // Jugador 2: solo recibe las flechas en modo dupla.
-  if (modoJuego === 'dupla') {
+  // Jugador 2 recibe las flechas en Dupla y en 1 VS 1.
+  if (esModoDosJugadores()) {
 
     actualizarUnJugador(
       gato2,
@@ -2022,7 +2102,7 @@ function status() {
   textFont('monospace');
 
   textSize(
-    modoJuego === 'dupla'
+    esModoDosJugadores()
       ? 10
       : 12
   );
@@ -2035,7 +2115,7 @@ function status() {
 
   let texto;
 
-  if (modoJuego === 'dupla' && gato2) {
+  if (esModoDosJugadores() && gato2) {
 
     const p2 =
       `P2 ${'♥'.repeat(Math.max(0, gato2.vida))}${gato2.enPuerta ? ' ✓' : ''}`;
@@ -2044,8 +2124,11 @@ function status() {
       j => j.enPuerta
     ).length;
 
-    texto =
-      `${p1}   ${p2}   B:${contador}   T:${tiempoRestante}   PUERTA:${puerta}/2`;
+    if (modoJuego === '1vs1') {
+      texto = `${p1}   ${p2}   ENEMIGOS:${enemigos.length}   1 VS 1`;
+    } else {
+      texto = `${p1}   ${p2}   B:${contador}   T:${tiempoRestante}   PUERTA:${puerta}/2`;
+    }
 
   } else {
 
@@ -2210,9 +2293,11 @@ function draw() {
 
   background(COLOR);
 
-  actualizarTemporizador();
+  if (modoJuego !== '1vs1') {
+    actualizarTemporizador();
+  }
 
-  if (finalTime) {
+  if (modoJuego !== '1vs1' && finalTime) {
 
     turn = 'SE AGOTÓ EL TIEMPO';
 
@@ -2267,6 +2352,11 @@ function draw() {
     return;
   }
 
+  // En 1 VS 1 se determina el ganador después de procesar
+  // todas las colisiones y explosiones de este frame.
+  resolverResultadoDuelo();
+  if (estadoPantalla !== 'juego') return;
+
   // Capa 1: bombas.
   drawQuadrille(capaBombas, {
     y: HUD_H,
@@ -2287,6 +2377,7 @@ function draw() {
   // Actualizar movimiento independiente de ambos jugadores.
   actualizarMovimientoJugadores();
 
+  resolverResultadoDuelo();
   if (estadoPantalla !== 'juego') return;
 
   status();
@@ -2486,7 +2577,7 @@ function keyPressed(evento) {
 
   // Bomba del jugador 2: ENTER o Numpad 0.
   if (
-    modoJuego === 'dupla' &&
+    esModoDosJugadores() &&
     (
       tecla === 'enter' ||
       tecla === 'numpad0'
